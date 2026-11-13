@@ -13,8 +13,8 @@ ALLOWED_HOSTS = (env.get('DJANGO_ALLOWED_HOSTS') or 'localhost,127.0.0.1').split
 INSTALLED_APPS = ['django.contrib.contenttypes', 'django.contrib.sessions', 'django.contrib.staticfiles', 'server']
 MIDDLEWARE = ['django.middleware.security.SecurityMiddleware', 'whitenoise.middleware.WhiteNoiseMiddleware', 'django.contrib.sessions.middleware.SessionMiddleware', 'server.language.Language', 'django.middleware.csrf.CsrfViewMiddleware']
 ROOT_URLCONF = 'server.urls'
-if env.get('DB_DATABASE_URL'):  # VibeHub's PostgreSQL, connected with the env prefix DB. SQLite would lock every write while a step waits on the model.
-    url = urlsplit(env['DB_DATABASE_URL'])
+if env.get('POLICYLENS_DB_DATABASE_URL'):  # VibeHub's PostgreSQL, connected with the env prefix POLICYLENS_DB. SQLite would lock every write while a step waits on the model.
+    url = urlsplit(env['POLICYLENS_DB_DATABASE_URL'])
     DATABASES = {'default': {'ENGINE': 'django.db.backends.postgresql', 'NAME': url.path.lstrip('/'), 'HOST': url.hostname, 'PORT': url.port or '',
                              'USER': unquote(url.username or ''), 'PASSWORD': unquote(url.password or ''), 'OPTIONS': dict(parse_qsl(url.query))}}
 else:

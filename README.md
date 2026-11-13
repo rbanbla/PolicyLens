@@ -17,13 +17,13 @@ cp .env.example .env
 
 VibeHub GitLab 저장소의 main에 push하면 CI가 루트의 `Dockerfile`로 이미지를 만들고 `https://<app-id>.ai.hy.miwork.ai`에 배포한다. 컨테이너는 시작할 때마다 `migrate`와 `load_sources`를 실행한 뒤 waitress로 3000 포트에서 요청을 받는다. DEBUG는 기본으로 꺼져 있다.
 
-1. VibeHub에서 웹 앱과 PostgreSQL DB를 만들고, 앱의 연결된 내부 리소스에서 DB를 연결한다. 환경변수 prefix는 `DB`로 둔다. 앱은 주입된 `DB_DATABASE_URL`을 읽는다. DB를 연결하지 않으면 컨테이너 안의 SQLite를 써서 재배포할 때 기록이 사라진다.
-2. 런타임 설정에서 컨테이너 포트를 `3000`, 준비 상태 확인을 HTTP 경로 `/`로 둔다.
+1. VibeHub에서 웹 앱과 PostgreSQL DB를 만들고, 앱의 연결된 내부 리소스에서 DB를 연결한다. 환경변수 prefix는 `POLICYLENS_DB`로 둔다. 앱은 주입된 `POLICYLENS_DB_DATABASE_URL`을 읽는다. DB를 연결하지 않으면 컨테이너 안의 SQLite를 써서 재배포할 때 기록이 사라진다.
+2. 런타임 설정에서 컨테이너 포트를 `3000`, 준비 상태 확인을 HTTP 경로 `/healthz`로 둔다.
 3. AI Agent 모델 키를 신청한다. 승인되면 `MINIAPP_LLM_BASE_URL`과 `MINIAPP_LLM_API_KEY`가 자동으로 주입되며, `OPENAI_*`를 따로 넣으면 그 값이 우선한다.
 4. 환경변수를 넣는다. 바꾼 값은 배포 이력에서 재배포해야 반영된다.
    - Secret: `DJANGO_SECRET_KEY`(`python -c "import secrets; print(secrets.token_urlsafe(50))"`로 만든 값), `NEWEST_POLICY_KEY`(없으면 최신 정책 목록만 비어 보인다)
    - 일반: `DJANGO_ALLOWED_HOSTS=<app-id>.ai.hy.miwork.ai`, `POLICYLENS_API_MODE=chat_completions`, `POLICYLENS_SUMMARY_MODEL=<VibeHub에 등록된 모델명>`
-5. 앱 설정의 "자동 배포가 되지 않아요"에 있는 `.gitlab-ci.yml`을 저장소 루트에 두고 push한다. 이 파일에는 앱 전용 Webhook 주소가 들어 있어 저장소마다 다르다.
+5. 저장소 루트의 `.gitlab-ci.yml`은 VibeHub가 `policylens` 앱에 맞춰 만든 파일이다. 앱 전용 Webhook 주소가 들어 있으므로 앱 ID가 다르면 앱 설정의 "자동 배포가 되지 않아요"에 있는 파일로 바꾼다. 앱에 연결하는 저장소는 VibeHub GitLab(`https://git.vh.miwork.ai`)에 있어야 한다.
 
 서버 자료는 검수를 통과한 파일만 저장소에 들어 있다(`data/reviewed/documents.jsonl`, `data/reviewed/opinions.jsonl`, 통과한 문서의 `data/processed/<doc_id>/pages.json`). `data/`는 .gitignore 대상이므로 새로 통과한 문서는 `git add -f`로 추가하고, 검수에서 빠진 문서는 `git rm --cached`로 뺀다.
 

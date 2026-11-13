@@ -122,3 +122,12 @@ Django 테스트 65개 통과, 마이그레이션 0006 적용, 시스템 검사 
 - **서버 자료:** 검수를 통과한 40개 파일(문서 목록, 의견 목록, 통과 문서 38건의 `pages.json`)만 `git add -f`로 저장소에 넣었다. 검수 목록에 없는 평가 문서 등 33건은 넣지 않았다.
 
 테스트 98개가 SQLite와 로컬 PostgreSQL 16 양쪽에서 통과했다. PostgreSQL에 마이그레이션 0001~0012를 적용하고 서버 자료 67건(정책 34, 의견 33)을 적재했다. 컨테이너 시작 명령을 로컬에서 그대로 실행해 다른 Host 헤더의 `/` 응답 200(준비 상태 확인), 정적 파일 200, Secure CSRF 쿠키, 프록시 헤더가 있을 때와 없을 때 POST 통과, 다른 출처와 토큰 없는 POST 거부를 확인했다. Docker가 없어 이미지 빌드는 하지 않았고, VibeHub 배포, VibeHub 모델 엔드포인트 호출, 프록시의 시간 제한과 업로드 크기 제한은 확인하지 않았다.
+
+## 2026-11-14 VibeHub 앱 설정 맞추기
+VibeHub의 `policylens` 앱 설정을 조회해 코드와 맞지 않는 부분을 고쳤다.
+
+- **DB:** 앱에 이미 연결된 PostgreSQL의 prefix가 `POLICYLENS_DB`라서 설정이 읽는 변수를 `POLICYLENS_DB_DATABASE_URL`로 바꿨다. 이전 이름 `DB_DATABASE_URL`로는 연결이 있어도 SQLite로 떨어진다.
+- **헬스체크:** 앱의 헬스체크 경로가 `/healthz`로 정해져 있어 `{"ok": true}`를 돌려주는 경로를 추가했다. Host 헤더를 검사하지 않고 DB에 접근하지 않는다.
+- **CI:** VibeHub가 이 앱용으로 만든 `.gitlab-ci.yml`을 저장소 루트에 넣었다.
+
+테스트 99개가 SQLite에서 통과했다. DEBUG를 끄고 허용 호스트를 운영 도메인만 둔 채 waitress로 띄워 다른 Host의 `/healthz` 200을 확인했고, 예시 URL로 `POLICYLENS_DB_DATABASE_URL`이 PostgreSQL 설정으로 바뀌는 것을 확인했다. 앱의 GitLab 연동은 "Git 프로젝트 URL이 설정된 Git Base URL과 다릅니다"로 실패한 상태이고 배포는 아직 0건이다. 이미지 빌드, VibeHub 배포, PostgreSQL 실연결은 확인하지 않았다.

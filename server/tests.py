@@ -104,6 +104,10 @@ class ProviderTests(SimpleTestCase):
             with patch.dict('os.environ', {'OPENAI_API_KEY': 'own-key'}):
                 self.assertEqual(transport.configuration()[0], 'own-key')
 
+    def test_health_check_answers_any_host(self):
+        response = Client().get('/healthz', HTTP_HOST='10.0.0.7:3000')
+        self.assertEqual((response.status_code, response.json()), (200, {'ok': True}))
+
 
 class ReviewFlowTests(TestCase):
     def setUp(self):

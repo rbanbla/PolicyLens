@@ -36,6 +36,11 @@ def latest_policies():
     return policies
 
 
+def healthz(request):
+    # The platform probe may send any Host header, so this must not touch request.get_host() or the DB.
+    return JsonResponse({'ok': True})
+
+
 @require_GET
 def latest(request):
     try:
