@@ -1,0 +1,101 @@
+stages:
+  - build
+  - deploy
+
+workflow:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+
+variables:
+  IMAGE_TAG: "$CI_COMMIT_SHORT_SHA-$CI_PIPELINE_IID"
+
+build-miniapp:
+  stage: build
+  image:
+    name: quay.io/podman/stable:v5.8.4
+    entrypoint: [""]
+  tags:
+    - vibehub
+  before_script:
+    - printf '%s' "$CI_REGISTRY_PASSWORD" | podman login "$CI_REGISTRY" --username "$CI_REGISTRY_USER" --password-stdin
+  script:
+    - |
+      podman build \
+        --platform linux/amd64 \
+        --layers \
+        --cache-from "$CI_REGISTRY_IMAGE/buildcache" \
+        --cache-to "$CI_REGISTRY_IMAGE/buildcache" \
+        --tag "$CI_REGISTRY_IMAGE:$IMAGE_TAG" \
+        "$CI_PROJECT_DIR"
+      podman push \
+        --digestfile "$CI_PROJECT_DIR/image-digest.txt" \
+        "$CI_REGISTRY_IMAGE:$IMAGE_TAG"
+    - |
+      SOURCE_DIGEST="$(tr -d '[:space:]' < "$CI_PROJECT_DIR/image-digest.txt")"
+      if ! printf '%s' "$SOURCE_DIGEST" | grep -Eq '^sha256:[0-9a-fA-F]{64}$'; then
+        echo "Could not resolve a valid immutable source image digest." >&2
+        exit 1
+      fi
+      printf 'IMAGE_DIGEST=%s\n' "$SOURCE_DIGEST" > build_image.env
+  artifacts:
+    reports:
+      dotenv: build_image.env
+
+deploy-miniapp:
+  stage: deploy
+  image:
+    name: curlimages/curl:8.10.1
+    entrypoint: [""]
+  tags:
+    - vibehub
+  needs:
+    - job: build-miniapp
+      artifacts: true
+  script:
+    - WEBHOOK_URL='https://ai.hy.miwork.ai/api/webhooks/miniapps/policylens/deployments'
+    - |
+      UNRENDERED_WEBHOOK_URL="__MINIAPP_DEPLOYMENT_"'WEBHOOK_URL__'
+      case "$WEBHOOK_URL" in
+        ""|"$UNRENDERED_WEBHOOK_URL")
+          echo "VibeHub Webhook URL was not rendered. Regenerate this repository from VibeHub or paste the app-specific deployment Webhook URL." >&2
+          exit 1
+          ;;
+        http://localhost*|http://127.*|http://0.0.0.0*|http://testserver*)
+          echo "VibeHub Webhook URL is not externally reachable from GitLab Runner: $WEBHOOK_URL" >&2
+          echo "Set HUB_PUBLIC_URL to the public VibeHub URL before creating the GitLab project." >&2
+          exit 1
+          ;;
+      esac
+    - |
+      : "${MINIAPP_WEBHOOK_TOKEN:?MINIAPP_WEBHOOK_TOKEN is missing. Ask the VibeHub operator to repair managed GitLab CI/CD variables.}"
+      : "${CI_DEPLOY_USER:?GitLab Deploy Token variables are missing. Ask the VibeHub operator to repair managed registry credentials.}"
+      : "${CI_DEPLOY_PASSWORD:?GitLab Deploy Token variables are missing. Ask the VibeHub operator to repair managed registry credentials.}"
+      : "${IMAGE_DIGEST:?IMAGE_DIGEST is missing from build artifacts}"
+      APP_MANIFEST_JSON=""
+      if [ -f "$CI_PROJECT_DIR/app-manifest.yaml" ]; then
+        APP_MANIFEST_BASE64="$(base64 < "$CI_PROJECT_DIR/app-manifest.yaml" | tr -d '\n')"
+        APP_MANIFEST_JSON="$(printf ', "appManifestBase64": "%s"' "$APP_MANIFEST_BASE64")"
+      fi
+      WEBHOOK_PAYLOAD="$(cat <<JSON
+      {
+        "buildStatus": "success",
+        "imageTag": "$IMAGE_TAG",
+        "imageDigest": "$IMAGE_DIGEST",
+        "imageName": "$CI_REGISTRY_IMAGE",
+        "registryUsername": "$CI_DEPLOY_USER",
+        "registryPassword": "$CI_DEPLOY_PASSWORD",
+        "commitSha": "$CI_COMMIT_SHA",
+        "pipelineId": "$CI_PIPELINE_ID"$APP_MANIFEST_JSON
+      }
+      JSON
+      )"
+      HTTP_STATUS="$(printf '%s' "$WEBHOOK_PAYLOAD" | curl --silent --show-error --fail \
+        --retry 4 --retry-connrefused --retry-delay 5 \
+        --connect-timeout 10 --max-time 60 --output /dev/null --write-out '%{http_code}' \
+        --header "Authorization: Bearer $MINIAPP_WEBHOOK_TOKEN" \
+        --header "Content-Type: application/json" --data-binary @- "$WEBHOOK_URL")" || exit "$?"
+      case "$HTTP_STATUS" in
+        2??) ;;
+        *) echo "VibeHub Webhook request failed (HTTP $HTTP_STATUS)." >&2; exit 22 ;;
+      esac
