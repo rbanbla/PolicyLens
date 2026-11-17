@@ -2,10 +2,10 @@ import re
 
 from django.utils.translation import gettext as _, gettext_noop
 
-from .memory.context import numbered_steps
-from .planning import phase_of, role_count, steps_for
+from .memory.context import added_issues, all_issues, issue_of, numbered_steps, opener, pending_issue
+from .planning import MIN_BEFORE_SKIP, next_phase, next_stage, phase_of
 
-LABELS = {'independent': gettext_noop('입장 살펴보기'), 'issues': gettext_noop('쟁점 정리'), 'debate': gettext_noop('쟁점 토론'), 'final': gettext_noop('주의 조항 정리')}
+LABELS = {'independent': gettext_noop('입장 살펴보기'), 'issues': gettext_noop('쟁점 정리'), 'debate': gettext_noop('쟁점 토론'), 'issue_close': gettext_noop('쟁점 마무리'), 'close': gettext_noop('토론 마무리'), 'final': gettext_noop('주의 조항 정리')}
 
 
 def step_label(run, stage, role):
@@ -23,35 +23,98 @@ def issue_result(steps):
     return next((step['result'] for step in steps if step['stage'] == 'issues'), {})
 
 
+def issue_cards(run, steps):
+    # Page 3: each issue with every role's one-line opening position under it.
+    result = issue_result(steps)
+    roles = run.analysis.get('roles', [])
+    for item in result.get('items', []):
+        for position in item.get('positions', []):
+            position.update(name=roles[position['role']]['name'], is_self=position['role'] == run.selected_role,
+                            is_low=position['role'] in item.get('low_relevance', []))
+    return result
+
+
+def numbered_issues(steps):
+    # Issues picked up front come first, then the moderator's additions, numbered in that order.
+    return {issue['id']: {**issue, 'number': number} for number, issue in enumerate(all_issues(steps), 1)}
+
+
+def new_issues(steps):
+    # Runs made before the note tool: the moderator's added issues, which were debated.
+    issues = numbered_issues(steps)
+    return [issues[issue['id']] for step in steps for issue in step.get('moderator', {}).get('new_issues', [])]
+
+
+def issue_notes(run):
+    issues = numbered_issues(numbered_steps(run.steps) + added_issues(run))
+    debating = next_stage(run.steps) == 'debate'  # Notes can join the debate until it closes.
+    return [{'id': f'note-{note.pk}', 'pk': note.pk, 'run': run.pk, 'step': note.step, 'issue': note.issue, 'reason': note.reason, 'page': note.page, 'quote': note.quote,
+             'during': issues.get(note.during), 'added': issues.get(f'note-{note.pk}'), 'can_add': debating and note.added_at is None}
+            for note in run.notes.order_by('pk')]
+
+
+def current_issue(run):
+    steps = numbered_steps(run.steps)
+    issues = numbered_issues(steps + added_issues(run))
+    if not issues:
+        return None
+    if steps[-1]['stage'] in ('close', 'final'):
+        return {'ended': True}
+    pending, said = pending_issue(steps + added_issues(run))
+    if pending:
+        # The user may move on once the issue has had enough statements; the last issue then ends the debate.
+        return {**issues[pending['id']], 'can_skip': said >= MIN_BEFORE_SKIP and next_stage(run.steps) == 'debate',
+                'remaining': max(MIN_BEFORE_SKIP - said, 0), 'is_last': pending['id'] == list(issues)[-1]}
+    debate = [step for step in steps if step['stage'] == 'debate' and 'moderator' in step]
+    return issues[issue_of(debate[-1])] if debate else None
+
+
 def is_complete(run):
-    return len(run.steps) == len(steps_for(role_count(run)))
+    return bool(run.steps) and run.steps[-1]['stage'] == 'final'
 
 
 def display_steps(run):
-    count = role_count(run)
     steps = numbered_steps(run.steps)
+    issues = numbered_issues(steps + added_issues(run))
+    notes = issue_notes(run)
+    opened, previous = set(), None
     for index, step in enumerate(steps):
+        step['notes'] = [note for note in notes if note['step'] == index + 1]
         role, stage = step['role'], step['stage']
+        issue = issue_of(step) if stage == 'debate' and 'moderator' in step else None
         step.update(label=step_label(run, stage, role), number=index + 1,
                     speaker=speaker_name(run, role),
                     is_self=role is not None and role == run.selected_role,
-                    phase=phase_of(index, count))
+                    opens=issue is not None and issue not in opened,  # The first statement on an issue states it; later ones answer.
+                    issue=issues.get(issue), issue_changed=issue is not None and issue != previous,
+                    phase=phase_of(stage))
+        opened.add(issue)
+        previous = issue or previous
         for item in step['result']['items']:
-            item['references'] = [{'id': target, 'page': phase_of(int(target.split('-')[0][1:]) - 1, count)}
-                                  for target in item.get('target_ids', [])]
+            item['references'] = [reference(run, steps, target) for target in item.get('target_ids', [])]
     return steps
 
 
+def reference(run, steps, target):
+    # Name the linked speaker so several links on one message tell apart; an issue card or note has no speaker.
+    if target.startswith('note-'):
+        return {'id': target, 'page': 'review', 'note': True}  # An added note's card sits under the debate.
+    source = steps[int(target.split('-')[0][1:]) - 1]
+    return {'id': target, 'page': phase_of(source['stage']),
+            'speaker': speaker_name(run, source['role']) if source['role'] is not None else ''}
+
+
 def progress(run):
-    plan = steps_for(role_count(run), run.selected_role)
-    cursor = len(run.steps)
-    complete = cursor == len(plan)
+    stage = next_stage(run.steps)
     next_label, next_name, next_role = '', '', None
-    if not complete and run.selected_role is not None:
-        next_stage, next_role = plan[cursor]
-        next_label = step_label(run, next_stage, next_role)
+    if stage and run.selected_role is not None:
+        # Only an issue's opening speaker is known ahead; after that the moderator decides inside the step.
+        issue, said = pending_issue(numbered_steps(run.steps) + added_issues(run))
+        if stage == 'debate' and issue and not said:
+            next_role = opener(issue, run.selected_role, len(run.analysis['roles']))
+        next_label = step_label(run, stage, next_role)
         next_name = speaker_name(run, next_role)
-    return {'cursor': cursor, 'complete': complete,
+    return {'cursor': len(run.steps), 'complete': is_complete(run), 'next_phase': next_phase(run.steps),
             'next_label': next_label, 'next_name': next_name,
             'next_is_self': next_role is not None and next_role == run.selected_role,
             'error': run.error}
@@ -93,13 +156,35 @@ def plain_text(text):
     return re.sub(r'\n{3,}', '\n\n', text)
 
 
-def pipeline_text(run):
-    # Plain text, like the baseline, so card styling does not reveal which result is which.
+def caution_text(items):
+    # Both sides of the comparison use these lines, so the layout does not reveal which result is which. Empty fields are left out.
+    fields = [(_('영향: %(text)s'), 'impact'), (_('내 해석: %(text)s'), 'my_reading'), (None, 'other_reading'), (_('확인할 것: %(text)s'), 'check'),
+              (_('물어볼 질문: %(text)s'), 'question'), (_('불확실한 부분: %(text)s'), 'uncertainty')]
     lines = []
-    for number, item in enumerate(run.steps[-1]['result']['items'], 1):
-        lines += [f'{number}. {item["issue"]}', item['reason'], _('원문(%(page)s쪽): %(quote)s') % item['citation'],
-                  _('영향: %(text)s') % {'text': item['impact']}, _('다른 입장: %(text)s') % {'text': item['others_view']},
-                  _('확인할 것: %(text)s') % {'text': item['check']}, _('물어볼 질문: %(text)s') % {'text': item['question']},
-                  _('불확실한 부분: %(text)s') % {'text': item['uncertainty']}]
+    for number, item in enumerate(items, 1):
+        page, quote = item['citation']['page'], item['citation']['quote']
+        lines.append(f'{number}. {item["issue"]}')
+        if item['reason'].strip():
+            lines.append(item['reason'])
+        if quote.strip():
+            lines.append((_('원문(%(page)s쪽): %(quote)s') if page else _('원문: %(quote)s')) % {'page': page, 'quote': quote})
+        for label, key in fields:
+            if key == 'my_reading' and item.get('phrase', '').strip():  # The disputed words come right before the readings.
+                lines.append(_('갈리는 표현: "%(text)s"') % {'text': item['phrase']})
+            if item.get(key, '').strip():
+                # The other reading carries the name of the role who reads it that way.
+                values = {'text': item[key], 'name': item.get('other_role', '').strip() or _('상대')}
+                lines.append((label or _('%(name)s의 해석: %(text)s')) % values)
         lines += source_lines(item) + ['']
     return '\n'.join(lines)
+
+
+def pipeline_text(run):
+    return caution_text(run.steps[-1]['result']['items'])
+
+
+def baseline_text(run):
+    # Runs compared before the answer was copied into fields still show the answer itself.
+    if not run.baseline_items:
+        return plain_text(run.baseline)
+    return plain_text(caution_text([{**item, 'citation': {'page': item['page'], 'quote': item['quote']}} for item in run.baseline_items]))

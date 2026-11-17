@@ -92,8 +92,8 @@ msgstr "Impact: %(text)s"
 
 #: server/agents/progress.py:101
 #, python-format
-msgid "다른 입장: %(text)s"
-msgstr "Other positions: %(text)s"
+msgid "내 해석: %(text)s"
+msgstr "My reading: %(text)s"
 
 #: server/agents/progress.py:102
 #, python-format
@@ -295,9 +295,6 @@ msgstr "Some statement IDs cannot be referenced at this step."
 msgid "검토한 이전 발언 ID를 연결하세요."
 msgstr "Link the IDs of the earlier statements you reviewed."
 
-#: server/agents/validation.py:59
-msgid "배정된 쟁점과 상대 주장 모두에 답해야 합니다: "
-msgstr "You must answer every assigned issue and opposing claim: "
 
 #: server/integrations/transport.py:75
 msgid "모델 응답이 비어 있습니다."
@@ -753,8 +750,8 @@ msgid "원문 보기"
 msgstr "View original"
 
 #: server/templates/review_steps.html:34
-msgid "다른 입장과 불확실한 부분"
-msgstr "Other positions and uncertainty"
+msgid "내 해석"
+msgstr "My reading"
 
 #: server/templates/review_steps.html:36
 msgid "불확실한 부분"
@@ -912,6 +909,146 @@ msgstr "Close"
 msgid "살펴볼 문서가 없으신가요?"
 msgstr "No document to explore?"
 
+msgid "쟁점 찾기"
+msgstr "Find issues"
+
+msgid "쟁점 찾기 보기"
+msgstr "View the issues"
+
+msgid "사회자"
+msgstr "Moderator"
+
+msgid "새 쟁점"
+msgstr "New issue"
+
+msgid "토론 마무리"
+msgstr "Closing the debate"
+
+msgid "역할의 시각은 NVIDIA Nemotron-Personas-Korea(CC BY 4.0)의 합성 페르소나를 참고했어요."
+msgstr "Role perspectives draw on synthetic personas from NVIDIA Nemotron-Personas-Korea (CC BY 4.0)."
+
+msgid "persona_hint의 나이 범위가 잘못되었습니다."
+msgstr "The persona_hint age range is invalid."
+
+#, python-format
+msgid "다음 발언자는 직전 발언자가 아닌 역할 번호(0부터 %(n)s)여야 합니다."
+msgstr "The next speaker must be a role number from 0 to %(n)s and not the previous speaker."
+
+#, python-format
+msgid "쟁점 %(number)s"
+msgstr "Issue %(number)s"
+
+msgid "지금 토론 중인 쟁점"
+msgstr "Issue under debate"
+
+msgid "토론을 마쳤어요."
+msgstr "The debate is over."
+
+msgid "아래 새 쟁점에 정리했어요"
+msgstr "Summarized under new issues below"
+
+msgid "쟁점마다 역할별 입장을 한 줄로 비교해 보세요."
+msgstr "Compare each role's one-line position on every issue."
+
+msgid "문서에서 찾은 쟁점"
+msgstr "Issues found in the document"
+
+msgid "쟁점과 역할별 입장을 정리하고 있어요."
+msgstr "Sorting the issues and each role's position."
+
+#, python-format
+msgid "쟁점마다 모든 역할(0부터 %(n)s)의 입장을 한 줄씩, 역할마다 하나만 쓰세요."
+msgstr "For each issue, write one line for every role (0 to %(n)s), exactly one per role."
+
+
+msgid "사람 이름(○○ 씨)이나 특정 인물을 예로 들지 말고 역할 이름으로 다시 쓰세요."
+msgstr "Do not name a person (\"○○ 씨\") or use a specific individual as an example; rewrite it in the role's name."
+
+#, python-format
+msgid "원문: %(quote)s"
+msgstr "Source text: %(quote)s"
+
+#, python-format
+msgid "%(name)s의 해석: %(text)s"
+msgstr "How %(name)s reads it: %(text)s"
+
+#, python-format
+msgid "%(name)s의 해석"
+msgstr "How %(name)s reads it"
+
+msgid "상대"
+msgstr "The other side"
+
+msgid "갈리는 표현"
+msgstr "Disputed wording"
+
+#, python-format
+msgid "갈리는 표현: \"%(text)s\""
+msgstr "Disputed wording: \"%(text)s\""
+
+#, python-format
+msgid "phrase는 citation.quote 안에 있는 표현을 그대로 옮기세요: \"%(phrase)s\""
+msgstr "Copy phrase exactly from inside citation.quote: \"%(phrase)s\""
+
+msgid "쟁점 마무리"
+msgstr "Closing the issue"
+
+msgid "모든 쟁점의 토론을 마쳤어요."
+msgstr "Every issue has been debated."
+
+msgid "관련 낮음"
+msgstr "Low relevance"
+
+msgid "지키려는 것"
+msgstr "What it protects"
+
+msgid "쟁점 메모"
+msgstr "Issue note"
+
+msgid "아래 쟁점 메모에 남겼어요"
+msgstr "Noted in the issue notes below"
+
+msgid "사회자의 쟁점 메모"
+msgstr "The moderator's issue notes"
+
+msgid "토론에서 새로 부딪힌 조항이에요. 고른 메모는 원래 쟁점 뒤에 이어서 토론해요."
+msgstr "Clauses that clashed during the debate. Notes you pick are debated after the original issues."
+
+msgid "메모"
+msgstr "Note"
+
+#, python-format
+msgid "쟁점 %(number)s 토론 중"
+msgstr "During issue %(number)s"
+
+#, python-format
+msgid "이 쟁점과 관련이 낮은 역할(%(roles)s)은 다른 역할의 발언이 비용이나 위험을 그 역할에게 옮길 때만, 그 발언 ID를 shifted_by에 넣고 부르세요."
+msgstr "Call a role with low relevance to this issue (%(roles)s) only when another role's statement shifts a cost or risk onto it, and put that statement's ID in shifted_by."
+
+#, python-format
+msgid "low_relevance에는 관련이 낮은 역할 번호(0부터 %(n)s)를 한 번씩만 쓰고, 직접 관련된 역할은 둘 이상 남기세요."
+msgstr "List each low-relevance role number (0 to %(n)s) once in low_relevance, and leave at least two directly involved roles."
+
+#, python-format
+msgid "아직 발언하지 않은 관련 역할(%(roles)s)이 있어 쟁점을 닫을 수 없습니다."
+msgstr "The issue cannot close while involved roles (%(roles)s) have not spoken yet."
+
+#, python-format
+msgid "발언이 %(n)s개 이상 나온 쟁점만 넘길 수 있어요."
+msgstr "You can move on once the issue has at least %(n)s statements."
+
+msgid "사용자가 충분하다고 보고 다음 쟁점으로 넘겼어요."
+msgstr "You found this enough and moved on to the next issue."
+
+msgid "이번 발언이 끝나면 넘어가요"
+msgstr "Moving on after this statement"
+
+msgid "토론 마치기"
+msgstr "End the debate"
+
+msgid "다음 쟁점으로"
+msgstr "Next issue"
+
 msgid "최신 청년 정책"
 msgstr "Latest youth policies"
 
@@ -921,3 +1058,81 @@ msgstr "Start with this policy"
 #, python-format
 msgid "%(number)s번째 정책"
 msgstr "Policy %(number)s"
+
+msgid "이 쟁점도 토론하기"
+msgstr "Debate this issue too"
+
+msgid "이번 발언이 끝나면 추가해요"
+msgstr "Adding after this statement"
+
+msgid "토론에 추가했어요. 원래 쟁점 뒤에 이어서 토론해요."
+msgstr "Added to the debate. It comes after the original issues."
+
+msgid "토론이 끝났거나 이미 추가한 메모예요."
+msgstr "The debate has ended or this note was already added."
+
+msgid "문서의 핵심을 살펴보고 있어요"
+msgstr "Reading the key points of your document"
+
+msgid "문서에서 영향을 받는 사람들을 찾고 있어요"
+msgstr "Finding the people the document affects"
+
+msgid "누가 얻고 누가 부담하는지 나눠 보고 있어요"
+msgstr "Sorting out who gains and who bears the cost"
+
+msgid "역할마다 근거가 되는 문장을 확인하고 있어요"
+msgstr "Checking the sentences behind each role"
+
+msgid "어려운 표현을 쉬운 말로 정리하고 있어요"
+msgstr "Putting hard wording into plain words"
+
+msgid "문서 넣기로 돌아갈까요?"
+msgstr "Go back to adding a document?"
+
+msgid "문서 넣기로 되돌아가면 그동안 내용이 사라집니다. 돌아가시겠어요?"
+msgstr "If you go back to adding a document, what you have so far will be gone. Go back?"
+
+msgid "계속 보기"
+msgstr "Stay here"
+
+msgid "돌아가기"
+msgstr "Go back"
+
+msgid "쟁점을 찾고 있어요"
+msgstr "Finding the issues"
+
+msgid "역할마다 입장이 갈리는 조항을 찾고 있어요"
+msgstr "Finding clauses the roles read differently"
+
+msgid "쟁점마다 역할별 입장을 한 줄로 정리하고 있어요"
+msgstr "Writing each role's position on every issue in a line"
+
+msgid "쟁점과 관련이 낮은 역할을 가려내고 있어요"
+msgstr "Setting aside roles an issue barely touches"
+
+msgid "쟁점의 근거가 되는 문장을 확인하고 있어요"
+msgstr "Checking the sentences behind each issue"
+
+msgid "충분히 들었다면 다음 쟁점으로 넘어갈 수 있어요"
+msgstr "Heard enough? You can move on to the next issue"
+
+#, python-format
+msgid "발언 %(counter)s개 뒤에 다음 쟁점으로 넘어갈 수 있어요"
+msgid_plural "발언 %(counter)s개 뒤에 다음 쟁점으로 넘어갈 수 있어요"
+msgstr[0] "You can move on after %(counter)s more statement"
+msgstr[1] "You can move on after %(counter)s more statements"
+
+msgid "주의할 조항을 정리하고 있어요"
+msgstr "Gathering the clauses to watch"
+
+msgid "토론에서 나온 입장을 내 입장에서 다시 읽고 있어요"
+msgstr "Rereading the debate from your position"
+
+msgid "내게 불리할 수 있는 조항을 고르고 있어요"
+msgstr "Picking clauses that may work against you"
+
+msgid "다른 역할이 같은 문구를 어떻게 읽는지 견주고 있어요"
+msgstr "Comparing how other roles read the same wording"
+
+msgid "확인할 것과 물어볼 질문을 정리하고 있어요"
+msgstr "Listing what to check and what to ask"

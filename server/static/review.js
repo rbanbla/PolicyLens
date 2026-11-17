@@ -26,10 +26,12 @@
   const welcome = document.getElementById('chat-welcome');
   const phase = form.dataset.phase;
   const text = form.dataset;
-  const end = Number(form.dataset.end);
   let running = false;
+  let reloading = false;
+  let skipQueued = false;  // The user asked to move on; sent as soon as no step is in flight.
+  const addQueued = [];  // Notes the user picked to debate, sent the same way.
   const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-  const messageGap = phase === 'discussion' ? 3000 : 200;  // PolicyLens posts its issues in one call, so 3 seconds keeps them readable one by one.
+  const messageGap = 200;
 
   function nearBottom() {
     return scroll && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 130;
@@ -38,6 +40,7 @@
     if (scroll && follow) scroll.scrollTo({top: scroll.scrollHeight, behavior: reducedMotion ? 'instant' : 'smooth'});
   }
   function showTyping(state) {
+    if (phase !== 'review') showReading();  // The issue and final steps have no chat to watch; the wait screen covers them.
     const follow = nearBottom();
     if (welcome) welcome.hidden = true;
     typing.hidden = false;
@@ -68,6 +71,25 @@
     }
     const issues = document.getElementById('issue-cards');
     if (issues && state.issues_html) issues.innerHTML = state.issues_html;
+    const current = document.getElementById('current-issue');
+    if (current) current.innerHTML = state.current_issue_html;
+    const bar = document.getElementById('skip-bar');
+    if (bar) bar.innerHTML = state.skip_html;
+    const skip = document.querySelector('[data-skip]');
+    if (skip && skipQueued) {
+      skip.disabled = true;
+      skip.textContent = skip.dataset.queued;
+    }
+    const added = document.getElementById('new-issues');
+    if (added) {
+      added.innerHTML = state.new_issues_html;
+      document.getElementById('new-issues-section').hidden = !state.new_issues_html.trim();
+      for (const note of added.querySelectorAll('[data-add-note]')) {
+        if (!addQueued.includes(note.dataset.addNote)) continue;
+        note.disabled = true;
+        note.textContent = note.dataset.queued;
+      }
+    }
   }
   async function request(url, options = {}, animate = false) {
     const response = await fetch(url, {
@@ -93,28 +115,59 @@
     error.textContent = '';
     try {
       let state = await request(form.dataset.statusUrl);
-      while (state.cursor < end) {
+      while (state.next_phase === phase) {
+        if (addQueued.length) {
+          state = await request(addQueued.shift(), {method: 'POST', body: new FormData(form)});
+          continue;
+        }
+        if (skipQueued) {
+          skipQueued = false;
+          state = await request(form.dataset.skipUrl, {method: 'POST', body: new FormData(form)});
+          continue;
+        }
         showTyping(state);
         state = await request(form.action, {method: 'POST', body: new FormData(form)}, true);
       }
       label.textContent = text.done;
       form.hidden = true;
       document.getElementById('phase-next').hidden = false;
-      if (phase === 'proposal') window.location.reload();
+      if (phase === 'proposal') {
+        reloading = true;  // The finished page is drawn by the server; keep the wait screen until it arrives.
+        window.location.reload();
+      }
     } catch (problem) {
       error.textContent = problem instanceof TypeError
         ? text.offline
         : problem.message;
       label.textContent = text.saved;
     } finally {
+      if (!reloading) hideReading();
       typing.hidden = true;
       running = false;
+      skipQueued = false;
+      addQueued.length = 0;
       button.disabled = false;
       button.hidden = false;
       button.textContent = text.retry;
     }
   }
   form.addEventListener('submit', start);
+  document.addEventListener('click', event => {
+    const note = event.target.closest('[data-add-note]');
+    if (note && !note.disabled) {
+      addQueued.push(note.dataset.addNote);
+      note.disabled = true;
+      if (running) note.textContent = note.dataset.queued;
+      else start();
+      return;
+    }
+    const skip = event.target.closest('[data-skip]');
+    if (!skip || skip.disabled) return;
+    skipQueued = true;
+    skip.disabled = true;
+    if (running) skip.textContent = skip.dataset.queued;
+    else start();
+  });
   const url = new URL(window.location.href);
   const autoStart = url.searchParams.get('start') === '1';
   url.searchParams.delete('start');

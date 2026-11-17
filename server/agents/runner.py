@@ -2,15 +2,18 @@ import json
 import random
 import time
 from django.conf import settings
+from django.utils import timezone
 from django.utils.translation import gettext
-from .schemas import ANALYSIS, PRIORITY_ORDER, SOURCE_STAGES, report
-from .planning import is_skipped, role_count, steps_for, turn_of
-from .memory.context import assigned_claim, history, numbered_steps, reference_ids
+from .schemas import ANALYSIS, BASELINE_ITEMS, PRIORITY_ORDER, SOURCE_STAGES, moderator, report
+from .planning import MIN_BEFORE_SKIP, last_speaker, next_stage, role_count
+from .memory.context import all_issues, assigned_claim, history, issue_of, numbered_steps, opener, pending_issue, reference_ids, spoken_roles
 from .tools.documents import align_citations, numbered_pages
+from .tools.personas import anonymized, match_personas
+from .tools.notes import TOOLS as NOTE_TOOLS, note_issue
 from .tools.sources import TOOLS, check_sources, new_research, run_tool
-from .validation import validate_shape, validate_roles, validate_report
+from .validation import validate_moderator, validate_phrases, validate_positions, validate_shape, validate_roles, validate_report
 from ..integrations import transport
-from ..models import ReviewRun, Source
+from ..models import IssueNote, ReviewRun, Source
 
 MAX_TOOL_ROUNDS = 3
 
@@ -35,9 +38,8 @@ def output_text(response):
         raise ValueError(gettext('모델 응답이 완료되지 않았습니다. 다시 시도하세요.'))
     return ''.join(p['text'] for item in response['output'] if item.get('type') == 'message' for p in item.get('content', []) if p.get('type') == 'output_text')
 
-def call_model(run, stage, payload, key, purpose='model'):
+def call_model(run, stage, payload, key, purpose='model', role=None):
     index = len(run.steps) if stage not in ('analysis', 'baseline') else None
-    role = steps_for(role_count(run), run.selected_role)[index][1] if index is not None else None
     for attempt in (1, 2):
         started = time.monotonic()
         entry = {'stage': stage, 'step_index': index, 'role': role, 'purpose': purpose, 'attempt': attempt}
@@ -58,27 +60,28 @@ def call_model(run, stage, payload, key, purpose='model'):
             entry.update(seconds=round(elapsed, 1), elapsed_ms=round(elapsed * 1000, 2))
             run.calls.append(entry)
 
-def agent_loop(run, stage, payload, key, research, search_first):
-    # The model picks what to look up and when to stop; the server runs the tools and caps the rounds.
+def agent_loop(run, stage, payload, key, tools, handle, search_first, role=None):
+    # The model picks what to call and when to stop; the server runs the tools and caps the rounds.
     conversation = [{'role': 'user', 'content': payload['input']}]
     for round_number in range(MAX_TOOL_ROUNDS):
         choice = {'tool_choice': 'required'} if search_first and round_number == 0 else {}
-        response = call_model(run, stage, {**payload, 'input': conversation, 'tools': TOOLS, **choice}, key, 'model' if round_number == 0 else 'tool_followup')
+        response = call_model(run, stage, {**payload, 'input': conversation, 'tools': tools, **choice}, key, 'model' if round_number == 0 else 'tool_followup', role)
         calls = [item for item in response.get('output', []) if item.get('type') == 'function_call']
         if not calls:
             return output_text(response)
-        conversation += calls + [{'type': 'function_call_output', 'call_id': call['call_id'], 'output': run_tool(run.pages, research, call)}
-                                 for call in calls]
-    return output_text(call_model(run, stage, {**payload, 'input': conversation, 'tools': TOOLS, 'tool_choice': 'none'}, key, 'tool_followup'))
+        conversation += calls + [{'type': 'function_call_output', 'call_id': call['call_id'], 'output': handle(call)} for call in calls]
+    return output_text(call_model(run, stage, {**payload, 'input': conversation, 'tools': tools, 'tool_choice': 'none'}, key, 'tool_followup', role))
 
-def generate(run, stage, data, schema, check, research=None, search_first=False):
+def generate(run, stage, data, schema, check, research=None, search_first=False, role=None, notes=None):
     key = ready_key(run)
     body = json.dumps(data, ensure_ascii=False)
-    instructions = [run.prompts['common'], run.prompts[stage]] + ([run.prompts['references']] if stage != 'analysis' else []) + ([run.prompts['sources']] if research else []) + ([run.prompts['lang_en']] if run.language == 'en' else [])
+    instructions = [run.prompts['common'], run.prompts[stage]] + ([run.prompts['references']] if stage not in ('analysis', 'moderator') else []) + ([run.prompts['sources']] if research else []) + ([run.prompts['lang_en']] if run.language == 'en' else [])
     payload = {'model': run.model, 'store': False, 'instructions': '\n'.join(instructions), 'input': body, 'max_output_tokens': 6000, 'text': {'format': {'type': 'json_schema', 'name': 'review', 'strict': True, 'schema': schema}}}
-    search = research is not None
+    # Role agents search the server sources; the moderator only has the note tool.
+    tools, handle = ((TOOLS, lambda call: run_tool(run.pages, research, call)) if research is not None else
+                     (NOTE_TOOLS, lambda call: note_issue(run.pages, notes, call)) if notes is not None else (None, None))
     for retry in (True, False):
-        text = agent_loop(run, stage, payload, key, research, search_first) if search else output_text(call_model(run, stage, payload, key, 'model' if retry else 'repair'))
+        text = agent_loop(run, stage, payload, key, tools, handle, search_first, role) if tools else output_text(call_model(run, stage, payload, key, 'model' if retry else 'repair', role))
         try:
             output = json.loads(text)
             validate_shape(output, schema)
@@ -91,57 +94,141 @@ def generate(run, stage, data, schema, check, research=None, search_first=False)
             # One repair round: the server's validation result goes back to the model as data.
             found = {'server_sources': list(research['opened'].values())} if research else {}
             payload = {**payload, 'input': json.dumps({**data, **found, 'rejected_output': text, 'validation_error': str(exc)}, ensure_ascii=False)}
-            search = False
+            tools = None
 
 def analyze(run):
     result = generate(run, 'analysis', {'pages': numbered_pages(run.pages)}, ANALYSIS, lambda output: validate_roles(run.pages, output))
     if result['status'] == 'insufficient':
         raise ValueError(gettext('이해가 다른 역할을 둘 이상 찾지 못했습니다. ') + result['selection_note'])
     run.analysis = result
-    run.save(update_fields=['analysis', 'calls'])
+    run.personas = match_personas(result['roles'])
+    run.save(update_fields=['analysis', 'personas', 'calls'])
 
 def uses_sources(run, stage):
     # A run keeps the prompts it started with, so older runs stay on the document alone.
     return stage in SOURCE_STAGES and 'sources' in run.prompts and Source.objects.exists()
 
-def stage_input(run, stage, role, context, targets, turn=0):
-    # Role agents get only their own card; the user's choice sets who speaks first and otherwise reaches the final step alone.
-    roles = run.analysis['roles']
+def role_card(run, role):
+    # The persona is a synthetic person who stands in for the role; the role itself still comes from the document.
+    persona = run.personas[role] if role < len(run.personas) else None
+    return {**run.analysis['roles'][role], 'persona': persona and anonymized(dict(persona))}  # Runs made before names were deleted still never send one.
+
+def stage_input(run, stage, role, context, targets):
+    # The speaking role gets only its own card; the user's choice sets who opens the debate and otherwise reaches the final step alone.
     data = {'pages': numbered_pages(run.pages), 'history': context, 'allowed_target_ids': targets}
     if role is None:
-        data['roles'] = roles
+        data['roles'] = [{'index': index, **role_card(run, index)} for index in range(role_count(run))]
     else:
-        data['acting_role'] = roles[role]
-    if stage == 'debate':
-        data['assigned_claims'] = [assigned_claim(context, turn, len(roles))]  # One issue per turn.
+        data['acting_role'] = role_card(run, role)
     if stage == 'final':
-        data['user_role'] = roles[run.selected_role]
+        data['user_role'] = role_card(run, run.selected_role)
+        data['noted_issues'] = noted(run)
     return data
 
-def advance(run):
-    count = role_count(run)
-    plan = steps_for(count, run.selected_role)
-    stage, role = plan[len(run.steps)]
-    context = history(run, stage, role)
-    targets = reference_ids(context, stage, role)
-    data = stage_input(run, stage, role, context, targets, turn_of(len(run.steps), count))
-    required = [target for claim in data.get('assigned_claims', []) for target in claim.values() if target]
-    research = new_research(run.as_of) if uses_sources(run, stage) else None
-    def check(output):
-        validate_report(run.pages, output, stage, targets, required)
-        check_sources(output, research['opened'] if research else {})
-    # With the document already in hand the model skips optional lookups, so a role's first turn and the final step must search first.
-    search_first = stage == 'final' or (stage == 'independent' and not context)
-    result = generate(run, stage, data, report(stage, targets), check, research, search_first)
-    if stage in ('issues', 'final'):
-        result['items'].sort(key=lambda item: PRIORITY_ORDER.index(item['priority']))
-    steps = run.steps + [{'stage': stage, 'role': role, 'result': result, **({'research': research['log']} if research else {})}]
-    # Turns with nothing left to do are recorded now, so the cursor always rests on a turn that needs a model call.
-    while len(steps) < len(plan) and is_skipped(steps, len(steps), count):
-        steps.append({'stage': plan[len(steps)][0], 'role': plan[len(steps)][1], 'result': {'summary': '', 'items': []}, 'skipped': True})
-    run.steps = numbered_steps(steps)
+def research_fields(research):
+    return {'research': research['log']} if research else {}
+
+def save_step(run, step):
+    run.steps = numbered_steps(run.steps + [step])
     run.error = ''
     run.save(update_fields=['steps', 'error', 'calls'])
+
+def advance(run):
+    stage = next_stage(run.steps)
+    if stage == 'debate':
+        return debate(run)
+    context = history(run, stage)
+    targets = reference_ids(context, stage, None)
+    data = stage_input(run, stage, None, context, targets)
+    research = new_research(run.as_of) if uses_sources(run, stage) else None
+    def check(output):
+        validate_report(run.pages, output, stage, targets)
+        if stage == 'issues':
+            validate_positions(output, role_count(run))
+        if stage == 'final':
+            validate_phrases(output)
+        check_sources(output, research['opened'] if research else {})
+    # With the document already in hand the model skips optional lookups, so the final step must search first.
+    others = [role['name'] for index, role in enumerate(run.analysis['roles']) if index != run.selected_role]
+    result = generate(run, stage, data, report(stage, targets, others), check, research, stage == 'final')
+    result['items'].sort(key=lambda item: PRIORITY_ORDER.index(item['priority']))
+    save_step(run, {'stage': stage, 'role': None, 'result': result, **research_fields(research)})
+
+def noted(run):
+    return [{'issue': note.issue, 'reason': note.reason, 'citation': {'page': note.page, 'quote': note.quote}, 'added': note.added_at is not None}
+            for note in run.notes.order_by('pk')]
+
+def save_notes(run, notes, number):
+    IssueNote.objects.bulk_create([IssueNote(run=run, step=number, during=note['during'], issue=note['issue'], reason=note['reason'],
+                                             page=note['citation']['page'], quote=note['citation']['quote']) for note in notes])
+
+def moderate(run, context, issue, notes):
+    count = role_count(run)
+    last = last_speaker(run.steps)
+    spoken = spoken_roles(context, issue['id'])
+    data = {'pages': numbered_pages(run.pages), 'roles': [{'index': index, **role_card(run, index)} for index in range(count)],
+            'history': context, 'issues': all_issues(context), 'current_issue_id': issue['id'], 'spoken_roles': spoken,
+            'last_speaker': last, 'noted_issues': list(notes)}
+    low = issue.get('low_relevance', [])
+    statements = {step['result']['items'][0]['id']: step['role'] for step in context
+                  if step['stage'] == 'debate' and 'moderator' in step and issue_of(step) == issue['id']}
+    return generate(run, 'moderator', data, moderator(list(statements)),
+                    lambda output: validate_moderator(run.pages, output, count, last, low, spoken, statements), notes=notes)
+
+def debate(run):
+    context = history(run, 'debate')
+    issue, said = pending_issue(context)
+    if issue is None:
+        return save_step(run, {'stage': 'close', 'role': None, 'result': {'summary': gettext('모든 쟁점의 토론을 마쳤어요.'), 'items': []}})
+    notes = []
+    if said:
+        known = noted(run)
+        notes = known[:]  # The tool skips clauses already noted; only the ones added now are saved.
+        output = moderate(run, context, issue, notes)
+        notes = [{**note, 'during': issue['id']} for note in notes[len(known):]]
+        if output['close']:
+            # The moderator saw nothing new left to say on this issue.
+            save_step(run, {'stage': 'issue_close', 'role': None, 'result': {'summary': output['summary'], 'items': []},
+                            'moderator': {'summary': output['summary'], 'closed': issue['id'], 'question': output['question'], 'by': 'moderator'}})
+            return save_notes(run, notes, len(run.steps))
+        decision = {'summary': output['summary'], 'next': [{'speaker': output['speaker'], 'issue_id': issue['id'], 'question': output['question'],
+                                                            'shifted_by': output['shifted_by']}]}
+    else:
+        # The user's role opens every issue it is part of; the moderator picks who speaks after it.
+        decision = {'summary': '', 'next': [{'speaker': opener(issue, run.selected_role, role_count(run)), 'issue_id': issue['id'], 'question': ''}]}
+    turn = decision['next'][0]
+    role = turn['speaker']
+    targets = reference_ids(context, 'debate', role)
+    data = stage_input(run, 'debate', role, context, targets)
+    data['assigned_claims'] = [assigned_claim(context, turn['issue_id'], role)]
+    data['moderator_question'] = turn['question']
+    required = [target for target in data['assigned_claims'][0].values() if target]
+    research = new_research(run.as_of) if uses_sources(run, 'debate') else None
+    def check(output):
+        # The server assigned the issue and the claims to answer, so it links any the model left out instead of failing the turn.
+        for item in output['items']:
+            item['target_ids'] = list(dict.fromkeys(required + item['target_ids']))
+        validate_report(run.pages, output, 'debate', targets)
+        check_sources(output, research['opened'] if research else {})
+    # A role's first statement must search first; later ones search only when they need to.
+    search_first = not any(step['stage'] == 'debate' and step['role'] == role for step in run.steps)
+    result = generate(run, 'debate', data, report('debate', targets), check, research, search_first, role)
+    save_step(run, {'stage': 'debate', 'role': role, 'result': result, 'moderator': decision, **research_fields(research)})
+    save_notes(run, notes, len(run.steps))
+
+def skip_issue(run):
+    # The user ends the current issue without a model call, once it has had enough statements to judge.
+    issue, said = pending_issue(history(run, 'debate')) if next_stage(run.steps) == 'debate' else (None, 0)
+    if issue is None or said < MIN_BEFORE_SKIP:
+        raise ValueError(gettext('발언이 %(n)s개 이상 나온 쟁점만 넘길 수 있어요.') % {'n': MIN_BEFORE_SKIP})
+    summary = gettext('사용자가 충분하다고 보고 다음 쟁점으로 넘겼어요.')
+    save_step(run, {'stage': 'issue_close', 'role': None, 'result': {'summary': summary, 'items': []},
+                    'moderator': {'summary': summary, 'closed': issue['id'], 'by': 'user'}})
+
+def add_note(run, pk):
+    # The user picks a note to debate after the issues picked up front; the closing step settles what was debated, so only before it.
+    if next_stage(run.steps) != 'debate' or not run.notes.filter(pk=pk, added_at__isnull=True).update(added_at=timezone.now()):
+        raise ValueError(gettext('토론이 끝났거나 이미 추가한 메모예요.'))
 
 def baseline(run):
     # The comparison arm: same model and document, the question a user would type, no pipeline or checks.
@@ -150,6 +237,16 @@ def baseline(run):
     if not text:
         raise ValueError(gettext('모델 응답이 비어 있습니다. 다시 시도하세요.'))
     run.baseline = text
+    run.baseline_items = baseline_items(run, text) if 'baseline_format' in run.prompts else []
     run.evaluation = {'pipeline': random.choice('AB')}
     run.error = ''
-    run.save(update_fields=['baseline', 'evaluation', 'error', 'calls'])
+    run.save(update_fields=['baseline', 'baseline_items', 'evaluation', 'error', 'calls'])
+
+def baseline_items(run, text):
+    # Only the answer goes in, not the document, so the copy cannot add what the single prompt did not find. Nothing checks it on purpose.
+    payload = {'model': run.model, 'store': False, 'instructions': run.prompts['baseline_format'], 'input': json.dumps({'baseline_answer': text}, ensure_ascii=False),
+               'max_output_tokens': 6000, 'text': {'format': {'type': 'json_schema', 'name': 'baseline_items', 'strict': True, 'schema': BASELINE_ITEMS}}}
+    items = json.loads(output_text(call_model(run, 'baseline', payload, ready_key(run), 'format')))['items']
+    if not items:
+        raise ValueError(gettext('모델 응답이 비어 있습니다. 다시 시도하세요.'))
+    return items
