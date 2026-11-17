@@ -130,7 +130,16 @@ VibeHub의 `policylens` 앱 설정을 조회해 코드와 맞지 않는 부분�
 - **헬스체크:** 앱의 헬스체크 경로가 `/healthz`로 정해져 있어 `{"ok": true}`를 돌려주는 경로를 추가했다. Host 헤더를 검사하지 않고 DB에 접근하지 않는다.
 - **CI:** VibeHub가 이 앱용으로 만든 `.gitlab-ci.yml`을 저장소 루트에 넣었다.
 
-테스트 99개가 SQLite에서 통과했다. DEBUG를 끄고 허용 호스트를 운영 도메인만 둔 채 waitress로 띄워 다른 Host의 `/healthz` 200을 확인했고, 예시 URL로 `POLICYLENS_DB_DATABASE_URL`이 PostgreSQL 설정으로 바뀌는 것을 확인했다. 앱의 GitLab 연동은 "Git 프로젝트 URL이 설정된 Git Base URL과 다릅니다"로 실패한 상태이고 배포는 아직 0건이다. 이미지 빌드, VibeHub 배포, PostgreSQL 실연결은 확인하지 않았다.
+테스트 99개가 SQLite에서 통과했다. DEBUG를 끄고 허용 호스트를 운영 도메인만 둔 채 waitress로 띄워 다른 Host의 `/healthz` 200을 확인했고, 예시 URL로 `POLICYLENS_DB_DATABASE_URL`이 PostgreSQL 설정으로 바뀌는 것을 확인했다.
+
+이후 VibeHub에 실제로 배포했다. 저장소는 허브가 만든 `ai-hy/policylens`이며, 템플릿 커밋은 이력에만 잇고 파일은 이 저장소의 것을 쓴다. 배포하면서 확인한 사항은 다음과 같다.
+
+- **배포 결과:** CI 빌드와 webhook 배포가 통과했고, VibeHub PostgreSQL에 마이그레이션 0001~0012를 적용한 뒤 서버 자료 67건을 적재했다. 재배포 뒤에는 "No migrations to apply"가 나와 DB가 유지되는 것도 확인했다.
+- **저장공간:** 앱에 `/app/data` 저장공간이 붙어 있으면 빈 볼륨이 이미지의 `data/`를 가려 서버 자료가 0건 적재된다. 이 앱은 파일 저장공간을 쓰지 않으므로 저장공간을 지웠다.
+- **수동 재배포:** 포털의 재배포 버튼은 registry 확인에서 401 `insufficient_scope`로 실패한다(허브의 `registry-admin-fallback` 인증). 환경변수를 바꾼 뒤에는 파이프라인을 다시 돌려 배포한다.
+- **최신 정책 목록:** `NEWEST_POLICY_KEY`가 없어 정책브리핑 API가 401을 돌려주고, 홈 화면의 목록은 오류 없이 비어 보인다.
+
+브라우저에서 앱 화면이 열리는 것은 사용자가 확인했다. 배포된 앱에서 검토를 끝까지 실행하는 것과 VibeHub 모델 호출은 모델 접근 승인 전이라 확인하지 않았다.
 
 ## 2026-11-11 사회자 토론과 페르소나 (debate_test 브랜치)
 
