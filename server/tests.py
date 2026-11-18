@@ -10,16 +10,15 @@ from django.conf import settings
 from django.core.cache import cache
 from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase, Client
-from django.utils import translation
 from .models import Persona, ReviewRun, Source
 from .agents.memory.context import assigned_claim
 from .agents.planning import next_phase, next_stage
-from .agents.progress import feedback_letters, pipeline_text, plain_text
-from .agents.schemas import report
+from .agents.progress import evidence, pipeline_text, plain_text
+from .agents.schemas import BASELINE_ITEMS, report
 from .agents.runner import MAX_TOOL_ROUNDS
 from .agents.tools.documents import align_citations, check_quote
 from .agents.tools.personas import match_persona
-from .agents.tools.sources import new_research, read_source, search_sources
+from .agents.tools.sources import new_research, read_source, run_tool, search_sources
 from .agents.validation import validate_moderator, validate_report
 from .integrations import transport
 
@@ -80,7 +79,7 @@ def stage_of(payload):
         return 'moderator'
     fields = top['items']['items']['properties']
     if 'quote' in fields:
-        return 'format'
+        return 'baseline'
     return 'issues' if 'excluded' in top else 'debate' if 'response' in fields else 'final'
 
 
@@ -100,8 +99,8 @@ def result_for(payload, issues=1):
     data = data_of(payload)
     if stage == 'moderator':
         return moderation(data)
-    if stage == 'format':
-        return {'items': [formatted(data['baseline_answer'])]}
+    if stage == 'baseline':
+        return {'items': [baseline_item('단일 답변')]}
     item = {**ITEMS[stage], 'citation': CITATION}
     if stage == 'final':
         item['other_role'] = payload['text']['format']['schema']['properties']['items']['items']['properties']['other_role']['enum'][-1]
@@ -112,10 +111,11 @@ def result_for(payload, issues=1):
     return {'summary': '검토 완료', 'items': items, 'excluded': ['시행일은 자명해 제외했다.']}
 
 
-def formatted(answer):
-    # A single-prompt answer moved into the caution fields; empty fields are what the answer did not say.
-    return {'issue': answer, 'reason': '답변의 이유', 'page': 0, 'quote': '임차인은 월세를 지원받는다.', 'impact': '답변의 영향',
-            'phrase': '', 'my_reading': '', 'other_role': '', 'other_reading': '', 'check': '', 'question': '', 'uncertainty': ''}
+def baseline_item(issue):
+    # A single-prompt answer item: the same caution fields as the final step, every one filled.
+    return {'issue': issue, 'reason': '답변의 이유', 'page': 1, 'quote': '임차인은 월세를 지원받는다.', 'impact': '답변의 영향',
+            'phrase': '월세', 'my_reading': '내 해석 문장', 'other_role': '지자체', 'other_reading': '상대 해석 문장', 'check': '확인할 것 문장',
+            'question': '물어볼 질문 문장', 'uncertainty': '불확실한 부분 문장'}
 
 
 def two_issues(payload, key):
@@ -265,7 +265,6 @@ class ReviewFlowTests(TestCase):
         self.assertContains(review, 'id="s2-i1"')
         self.assertContains(review, 'id="s3-i1"')
         self.assertContains(review, 'AI · 2개의 관점')
-        self.assertEqual(len(feedback_letters(run)), 2)
         self.assertEqual(self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '7'}).status_code, 302)
 
     def test_each_issue_gets_its_statements_and_opens_with_the_users_role(self):
@@ -844,12 +843,11 @@ class ReviewFlowTests(TestCase):
             with self.assertRaises(ValueError):
                 transport.call(payload, 'k')
 
-    def test_other_session_cannot_read_advance_or_download(self):
+    def test_other_session_cannot_read_or_advance(self):
         run = self.completed_run()
         other = Client()
         self.assertEqual(other.get(f'/reviews/{run.pk}/').status_code, 404)
         self.assertEqual(other.post(f'/reviews/{run.pk}/step/', {'cursor': '0'}).status_code, 404)
-        self.assertEqual(other.get(f'/reviews/{run.pk}/feedback/0/').status_code, 404)
 
     def test_failed_step_retries_without_losing_progress(self):
         run = self.create_run()
@@ -997,63 +995,82 @@ class ReviewFlowTests(TestCase):
         self.assertContains(review, 'id="review-runner"')
         self.assertContains(review, 'data-phase="review"')
 
-    def test_feedback_letters_for_each_role(self):
+    def test_page_five_lists_the_server_sources_the_agents_used(self):
         run = self.completed_run()
-        letters = feedback_letters(run)
-        self.assertEqual([letter['name'] for letter in letters], ['임차인', '임대인', '지자체'])
-        self.assertIn('요청: 기준 공개 요청', letters[1]['text'])
-        self.assertIn('실제 당사자의 의견이 아닙니다', letters[1]['text'])
-        self.assertContains(self.client.get(f'/reviews/{run.pk}/?page=proposal'), '임대인의 의견서')
-        download = self.client.get(f'/reviews/{run.pk}/feedback/1/')
-        self.assertEqual(download['Content-Type'], 'text/plain; charset=utf-8')
-        self.assertIn('attachment', download['Content-Disposition'])
-        self.assertIn('임대인', download.content.decode())
-        self.assertEqual(self.client.get(f'/reviews/{run.pk}/feedback/3/').status_code, 404)
+        self.add_source()
+        self.add_source('op-1', 'opinion')
 
-    def test_letters_wait_for_completion(self):
-        run = self.create_run()
-        self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
-        self.run_steps(run, 2)
-        run.refresh_from_db()
-        self.assertEqual(feedback_letters(run), [])
-        self.assertEqual(self.client.get(f'/reviews/{run.pk}/feedback/0/').status_code, 404)
+        def seen(doc_id, page, title):
+            return {'source_id': doc_id, 'page': page, 'kind': '정책', 'title': title, 'issuer': '기관', 'version': '1회차', 'source_url': f'https://example.go.kr/{doc_id}'}
+        opening = run.steps[1]  # The user's role opens the issue and cites one of the two pages its search showed.
+        opening['research'] = [{'tool': 'search_sources', 'input': '청년월세', 'found': 2, 'elapsed_ms': 1, 'results': [seen('a', 3, '근거로 쓴 공고'), seen('b', 1, '보기만 한 공고')]}]
+        opening['result']['items'][0]['sources'] = [{**seen('a', 3, '근거로 쓴 공고'), 'quote': '근거로 쓴 인용문', 'finding': '근거로 쓴 공고에서 확인한 내용'}]
+        run.steps[-1]['research'] = [{'tool': 'read_source', 'input': 'a', 'found': 1, 'elapsed_ms': 1, 'results': [seen('a', page, '근거로 쓴 공고')]} for page in (5, 3)]
+        run.save()
+        info = evidence(run)
+        self.assertEqual([(doc['source_id'], doc['pages'], [cite['label'] for cite in doc['cited']]) for doc in info['documents']],
+                         [('a', [3, 5], ['쟁점 토론 · 임차인']), ('b', [1], [])])
+        self.assertEqual((len(info['searches']), info['cited'], info['complete']), (3, 1, True))
+        page = self.client.get(f'/reviews/{run.pk}/?page=proposal')
+        self.assertContains(page, '에이전트가 참고한 서버 자료')
+        self.assertContains(page, '검수를 통과한 정책 1건과 의견 1건')
+        self.assertContains(page, '자료 조회 3회 · 살펴본 문서 2건 · 근거로 쓴 문서 1건')
+        self.assertContains(page, '근거로 쓴 공고에서 확인한 내용')
+        self.assertContains(page, '찾아봤지만 쓰지 않음')
+        self.assertContains(page, '청년월세 (2건)')
+        self.assertNotContains(page, '의견서')
+        self.assertNotContains(page, '검색 결과 목록을 저장하기 전')
+        self.assertEqual(self.client.get(f'/reviews/{run.pk}/feedback/0/').status_code, 404)  # The letters and their download are gone.
 
-    def plain(self, text='단일 답변'):
-        return {'status': 'completed', 'output': [{'type': 'message', 'content': [{'type': 'output_text', 'text': text}]}]}
+    def test_page_five_explains_runs_without_saved_results_or_sources(self):
+        run = self.completed_run()
+        self.assertContains(self.client.get(f'/reviews/{run.pk}/?page=proposal'), '이 검토에서는 에이전트가 서버 자료를 찾아보지 않았어요.')
+        # A run from before the search results were kept still lists what it cited.
+        run.steps[1]['research'] = [{'tool': 'search_sources', 'input': '청년월세', 'found': 1, 'elapsed_ms': 1}]
+        run.steps[1]['result']['items'][0]['sources'] = [{'source_id': 'a', 'page': 2, 'quote': '이전 인용문', 'finding': '이전 실행에서 확인한 내용',
+                                                          'kind': '정책', 'title': '이전 공고', 'issuer': '기관', 'version': '1회차', 'source_url': ''}]
+        run.save()
+        info = evidence(run)
+        self.assertEqual(([(doc['source_id'], doc['pages'], len(doc['cited'])) for doc in info['documents']], info['complete']), ([('a', [], 1)], False))
+        page = self.client.get(f'/reviews/{run.pk}/?page=proposal')
+        self.assertContains(page, '이전 실행에서 확인한 내용')
+        self.assertContains(page, '검색 결과 목록을 저장하기 전')
 
     def baseline_replies(self, text='단일 답변'):
-        # The single prompt, then the call that moves its answer into the caution fields.
-        return [self.plain(text), response({'items': [formatted(text)]})]
+        # One call: the single prompt answers straight into the caution fields.
+        return [response({'items': [baseline_item(text)]})]
 
-    def test_baseline_is_the_literal_single_prompt_and_runs_once(self):
+    def test_baseline_asks_once_for_the_caution_fields(self):
         run = self.completed_run(selected='1')
         with patch('server.integrations.transport.call', side_effect=self.baseline_replies()) as model:
             self.client.post(f'/reviews/{run.pk}/compare/run/')
             self.client.post(f'/reviews/{run.pk}/compare/run/')
-            self.assertEqual(model.call_count, 2)
-        payload, copy = [call.args[0] for call in model.call_args_list]
+            self.assertEqual(model.call_count, 1)
+        payload = model.call_args.args[0]
         self.assertIn('나는 임대인인데, 나한테 불리한 조항 찾아줘.', payload['instructions'])
-        self.assertNotIn('text', payload)
-        self.assertEqual(data_of(payload)['pages'][0]['text'], TEXT)
-        self.assertEqual(data_of(copy), {'baseline_answer': '단일 답변'})  # The copy never sees the document.
+        self.assertEqual(payload['text']['format']['schema'], BASELINE_ITEMS)
+        self.assertNotIn('tools', payload)
+        self.assertEqual(data_of(payload), {'pages': [{'page': 1, 'text': TEXT}]})  # The document alone: no roles, debate or sources.
         run.refresh_from_db()
-        self.assertEqual(run.baseline, '단일 답변')
-        self.assertEqual(run.baseline_items, [formatted('단일 답변')])
+        self.assertEqual(run.baseline_items, [baseline_item('단일 답변')])
+        self.assertEqual(json.loads(run.baseline), {'items': [baseline_item('단일 답변')]})  # The answer is kept as the model wrote it.
         self.assertIn(run.evaluation['pipeline'], ('A', 'B'))
-        self.assertEqual([call['purpose'] for call in run.calls[-2:]], ['model', 'format'])
+        self.assertEqual([(call['stage'], call['purpose']) for call in run.calls[-1:]], [('baseline', 'model')])
 
     def test_both_sides_share_one_layout(self):
         run = self.completed_run()
+        run.steps[-1]['result']['items'][0]['sources'] = [{'source_id': 'seoul-rent', 'page': 1, 'quote': '자료의 인용문', 'finding': '자료에서 확인한 내용',
+                                                            'kind': '정책', 'title': '다른 공고', 'issuer': '기관', 'version': '1회차', 'source_url': ''}]
+        run.save()
         with patch('server.integrations.transport.call', side_effect=self.baseline_replies()):
             page = self.client.post(f'/reviews/{run.pk}/compare/run/', follow=True)
         texts = re.findall(r'<p class="compare-text" tabindex="0">(.*?)</p>', page.content.decode(), re.S)
         self.assertEqual(len(texts), 2)
         for text in texts:
             self.assertTrue(text.startswith('1. '))
-            self.assertIn('영향: ', text)
-        baseline = next(text for text in texts if '단일 답변' in text)
-        self.assertIn('원문: 임차인은 월세를 지원받는다.', baseline)  # No page in the answer, so none is shown.
-        self.assertNotIn('다른 입장:', baseline)  # A field the answer left empty is left out.
+            for label in ('원문(1쪽): ', '영향: ', '갈리는 표현: ', '내 해석: ', '지자체의 해석: ', '확인할 것: ', '물어볼 질문: ', '불확실한 부분: '):
+                self.assertIn(label, text)
+            self.assertNotIn('참고 자료', text)  # Only PolicyLens has server sources, so they would give its side away.
 
     def test_baseline_waits_for_completed_review(self):
         run = self.create_run()
@@ -1069,6 +1086,13 @@ class ReviewFlowTests(TestCase):
             page = self.client.post(f'/reviews/{run.pk}/compare/run/', follow=True)
         self.assertContains(page, 'timeout')
         self.assertContains(page, '비교 결과 만들기')
+        # An answer missing fields would leave holes in one side, so it is refused and can be made again.
+        with patch('server.integrations.transport.call', return_value=response({'items': [{'issue': '빠진 칸'}]})):
+            page = self.client.post(f'/reviews/{run.pk}/compare/run/', follow=True)
+        self.assertContains(page, '응답의 필수 필드')
+        self.assertContains(page, '비교 결과 만들기')
+        run.refresh_from_db()
+        self.assertEqual((run.baseline, run.baseline_items), ('', []))
         with patch('server.integrations.transport.call', side_effect=self.baseline_replies()):
             page = self.client.post(f'/reviews/{run.pk}/compare/run/', follow=True)
         self.assertContains(page, '단일 답변')
@@ -1155,12 +1179,11 @@ class ReviewFlowTests(TestCase):
         page = self.client.get(f'/reviews/{run.pk}/?page=proposal')
         self.assertContains(page, f'class="tag" data-priority="{priority}"')
 
-    def test_final_page_and_letters_explain_page_numbers(self):
+    def test_final_page_explains_page_numbers(self):
         run = self.completed_run()
         page = self.client.get(f'/reviews/{run.pk}/?page=proposal')
         self.assertContains(page, '쪽 번호는 파일의 쪽 순서')
         self.assertNotContains(page, '문서만 보고')
-        self.assertIn('쪽 번호는 파일의 쪽 순서', feedback_letters(run)[0]['text'])
 
     def test_compare_requires_owner_and_post(self):
         run = self.completed_run()
@@ -1212,6 +1235,8 @@ class ReviewFlowTests(TestCase):
         return response({'summary': 's', 'items': [item]})
 
     GOOD_SOURCE = {'source_id': 'seoul-rent', 'page': 1, 'quote': '수혜자는 중복 지원을 받을 수 없다', 'finding': '중복 지원 불가'}
+    SEEN = {'source_id': 'seoul-rent', 'page': 1, 'kind': '정책', 'title': '국토부 청년월세 공고', 'issuer': '국토교통부',
+            'version': '2026년 1회차', 'source_url': 'https://example.go.kr/1'}
 
     def test_search_matches_across_broken_spacing_and_filters_kind(self):
         self.add_source()
@@ -1243,6 +1268,15 @@ class ReviewFlowTests(TestCase):
         self.assertIn('error', read_source([TEXT], new_research(), 'seoul-rent', 2))
         self.assertIn('error', read_source([TEXT], new_research(), 'nope', 1))
 
+    def test_tool_log_keeps_what_each_call_showed(self):
+        # A snapshot per call, so page 5 can list what was looked at even after the stored sources change.
+        self.add_source()
+        research = new_research()
+        run_tool([TEXT], research, {'name': 'read_source', 'arguments': json.dumps({'source_id': 'seoul-rent', 'page': 1})})
+        run_tool([TEXT], research, {'name': 'read_source', 'arguments': json.dumps({'source_id': 'seoul-rent', 'page': 9})})
+        run_tool([TEXT], research, {'name': 'search_sources', 'arguments': '{bad'})
+        self.assertEqual([entry['results'] for entry in research['log']], [[self.SEEN], [], []])
+
     def test_agent_searches_then_answers_with_a_verified_snapshot(self):
         self.add_source()
         run = self.selected_run()
@@ -1257,7 +1291,7 @@ class ReviewFlowTests(TestCase):
         self.assertEqual(model.call_args_list[1].args[0]['input'][-1]['type'], 'function_call_output')
         step = run.steps[1]
         self.assertEqual([{k: v for k, v in log.items() if k != 'elapsed_ms'} for log in step['research']],
-                         [{'tool': 'search_sources', 'input': '청년월세 중복', 'found': 1}])
+                         [{'tool': 'search_sources', 'input': '청년월세 중복', 'found': 1, 'results': [self.SEEN]}])
         self.assertGreaterEqual(step['research'][0]['elapsed_ms'], 0)
         self.assertEqual(step['result']['items'][0]['sources'][0]['title'], '국토부 청년월세 공고')
         Source.objects.all().delete()
@@ -1345,7 +1379,7 @@ class ReviewFlowTests(TestCase):
             self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '1'})
         self.assertNotIn('tools', model.call_args.args[0])
 
-    def test_final_card_and_letter_show_server_evidence(self):
+    def test_final_card_and_panel_show_server_evidence(self):
         run = self.completed_run()
         source = {**self.GOOD_SOURCE, 'title': '국토부 청년월세 공고', 'version': '2026년 1회차', 'issuer': '국토교통부', 'kind': '정책', 'source_url': 'https://example.go.kr/1'}
         for stage in (-1, 3):
@@ -1354,9 +1388,10 @@ class ReviewFlowTests(TestCase):
         run.save()
         page = self.client.get(f'/reviews/{run.pk}/?page=proposal')
         self.assertContains(page, '다른 자료에서 확인한 내용')
-        self.assertContains(page, '찾아본 기록 1건')
+        self.assertContains(page, '자료 조회 기록 1건')
         self.assertContains(page, 'rel="noopener"')
-        self.assertIn('참고 자료: 국토부 청년월세 공고', feedback_letters(run)[2]['text'])
+        # One document card holds every step that cited it.
+        self.assertEqual([cite['label'] for cite in evidence(run)['documents'][0]['cited']], ['쟁점 토론 · 지자체', '주의 조항 정리'])
         self.assertNotContains(self.client.get(f'/reviews/{run.pk}/?page=review'), '다른 자료에서 확인한 내용')
 
     def test_chat_transport_carries_tool_turns_both_ways(self):
@@ -1475,8 +1510,6 @@ class ReviewFlowTests(TestCase):
             (Path(folder) / 'prompts').symlink_to(prompts)
             before = ReviewRun.objects.count()
             def reply(payload, key):
-                if 'text' not in payload:
-                    return {'status': 'completed', 'output': [{'type': 'message', 'content': [{'type': 'output_text', 'text': '기준선'}]}]}
                 return response(ANALYSIS) if 'roles' in payload['text']['format']['schema']['properties'] else response(result_for(payload))
             with patch('server.integrations.transport.call', side_effect=reply):
                 call_command('evaluate', 'doc', '--no-sources', stdout=StringIO())
@@ -1490,8 +1523,8 @@ class ReviewFlowTests(TestCase):
             self.assertFalse(any(c['stage'] in ('analysis', 'baseline') for c in paired['calls']))
 
         self.assertEqual(saved['as_of'], '2026-04-30')
-        self.assertEqual(saved['baseline'], '기준선')
-        self.assertEqual([step['stage'] for step in saved['steps']], ['issues', 'debate', 'debate', 'debate', 'close', 'final'])
+        self.assertEqual(json.loads(saved['baseline'])['items'][0]['issue'], '단일 답변')
+        self.assertEqual([step['stage'] for step in saved['steps']], ['issues', 'debate', 'debate', 'debate', 'issue_close', 'close', 'final'])
         self.assertEqual(ReviewRun.objects.count(), before)
 
 
@@ -1512,7 +1545,6 @@ class LanguageTests(TestCase):
     create_run = ReviewFlowTests.create_run
     run_steps = ReviewFlowTests.run_steps
     completed_run = ReviewFlowTests.completed_run
-    plain = ReviewFlowTests.plain
     baseline_replies = ReviewFlowTests.baseline_replies
     run_to_end = ReviewFlowTests.run_to_end
 
@@ -1568,26 +1600,22 @@ class LanguageTests(TestCase):
         proposal = pages[3].content.decode()
         self.assertIn('Caution: High', proposal)
         self.assertIn('Concentrated discretion', proposal)
+        self.assertIn('Server sources the agents used', proposal)
+        self.assertIn('The agents did not look up server sources in this review.', proposal)
 
-    def test_english_progress_labels_and_letters(self):
+    def test_english_progress_labels(self):
         self.client.get('/?lang=en')
         run = self.create_run(EN_ANALYSIS)
         self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
         state = self.client.get(f'/reviews/{run.pk}/status/', HTTP_ACCEPT='application/json').json()
         self.assertEqual(state['next_label'], 'Sorting the issues')
-        self.run_to_end(run)
-        run.refresh_from_db()
-        with translation.override('en'):
-            from .agents.progress import feedback_letters
-            letter = feedback_letters(run)[1]['text']
-        self.assertIn('Request: 기준 공개 요청', letter)
-        self.assertIn('not the opinion of an actual party', letter)
 
     def test_english_run_compares_with_the_english_single_prompt(self):
         run = self.english_run(selected='1')
         with patch('server.integrations.transport.call', side_effect=self.baseline_replies('Single answer')) as model:
             page = self.client.post(f'/reviews/{run.pk}/compare/run/', follow=True)
         self.assertIn("I'm a Landlord", model.call_args_list[0].args[0]['instructions'])
+        self.assertEqual(page.content.decode().count('Impact: '), 2)  # Both sides carry the same English field names.
         run.refresh_from_db()
         # The radio's value is the stored Korean answer; only its label is translated.
         self.assertEqual(self.leftover_korean(page.content.decode().replace('value="비슷함"', ''), run), [])

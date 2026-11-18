@@ -9,6 +9,7 @@ from .documents import check_quote, clean
 MAX_RESULTS = 5
 MAX_PAGES_PER_SOURCE = 2
 BEFORE, AFTER = 300, 900
+SEEN = ('source_id', 'page', 'kind', 'title', 'issuer', 'version', 'source_url')
 
 
 def tool(name, description, properties):
@@ -121,7 +122,10 @@ def run_tool(upload, research, call):
             result, found = {'error': '없는 도구입니다.'}, 0
     except (KeyError, TypeError, ValueError):
         result, arguments, found = {'error': '도구 인자가 잘못되었습니다.'}, {}, 0
-    research['log'].append({'tool': call['name'], 'input': arguments.get('query') or arguments.get('source_id', ''), 'found': found, 'elapsed_ms': round((time.monotonic() - started) * 1000, 2)})
+    # A snapshot of the pages this call showed, so page 5 still lists them after the stored sources change.
+    shown = result.get('results', [result] if 'text' in result else [])
+    research['log'].append({'tool': call['name'], 'input': arguments.get('query') or arguments.get('source_id', ''), 'found': found, 'elapsed_ms': round((time.monotonic() - started) * 1000, 2),
+                            'results': [{key: research['opened'][(hit['source_id'], hit['page'])][key] for key in SEEN} for hit in shown]})
     return json.dumps(result, ensure_ascii=False)
 
 

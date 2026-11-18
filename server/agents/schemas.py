@@ -32,7 +32,7 @@ ITEM_FIELDS = {
 }
 
 
-# The single-prompt answer copied into the same fields as the final step. Empty strings mark what the answer did not say.
+# The single-prompt answer, asked for in the same fields as the final step; page and quote stand in for the citation.
 BASELINE_ITEMS = obj({'items': array(obj({'issue': TEXT, 'reason': TEXT, 'page': {'type': 'integer'}, 'quote': TEXT, 'impact': TEXT,
                                           'phrase': TEXT, 'my_reading': TEXT, 'other_role': TEXT, 'other_reading': TEXT, 'check': TEXT, 'question': TEXT,
                                           'uncertainty': TEXT}))})

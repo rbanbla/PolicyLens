@@ -120,32 +120,30 @@ def progress(run):
             'error': run.error}
 
 
-def source_lines(item):
-    return [_('참고 자료: %(title)s (%(version)s, %(page)s쪽) %(finding)s "%(quote)s"') % source
-            for source in item.get('sources', [])]
+DOCUMENT = ('source_id', 'kind', 'title', 'issuer', 'version', 'source_url')
 
 
-def research_log(run):
-    return [{'label': step_label(run, step['stage'], step['role']), **entry}
-            for step in run.steps for entry in step.get('research', [])]
+def evidence(run):
+    # Page 5: the server sources the agents looked at, by document, cited ones first. Built from the run's own snapshots.
+    searches, documents = [], {}
 
-
-def feedback_letters(run):
-    # Assembled from stored debate fields so each letter costs no extra model call.
-    if not is_complete(run):
-        return []
-    letters = []
-    for index, role in enumerate(run.analysis['roles']):
-        lines = [_('정책 의견서: %(title)s') % {'title': run.title}, _('작성 입장: %(name)s') % {'name': role['name']},
-                 _('AI가 문서를 바탕으로 작성한 역할 검토 초안이며 실제 당사자의 의견이 아닙니다. 제출 전 확인하고 수정하세요. 쪽 번호는 파일의 쪽 순서입니다.'), '']
-        items = [item for step in run.steps if step['stage'] == 'debate' and step['role'] == index
-                 for item in step['result']['items']]
-        for number, item in enumerate(items, 1):
-            lines += [f'{number}. {item["issue"]}', _('입장: %(text)s') % {'text': _(item['response'])}, _('의견: %(text)s') % {'text': item['reason']},
-                      _('요청: %(text)s') % {'text': item['request']}, _('근거(%(page)s쪽): %(quote)s') % item['citation']]
-            lines += source_lines(item) + ['']
-        letters.append({'index': index, 'name': role['name'], 'text': '\n'.join(lines)})
-    return letters
+    def document(source):
+        return documents.setdefault(source['source_id'], {**{key: source.get(key, '') for key in DOCUMENT}, 'pages': set(), 'cited': []})
+    for step in run.steps:
+        label = step_label(run, step['stage'], step['role'])
+        for entry in step.get('research', []):
+            searches.append({'label': label, **entry})
+            for hit in entry.get('results', []):
+                document(hit)['pages'].add(hit['page'])
+        for item in step['result']['items']:
+            for source in item.get('sources', []):
+                document(source)['cited'].append({'label': label, **source})
+    ordered = sorted(documents.values(), key=lambda doc: not doc['cited'])  # Stable, so each group keeps the order it was met in.
+    for doc in ordered:
+        doc['pages'] = sorted(doc['pages'])
+    # Runs from before the tool log kept its results show only what they cited.
+    return {'searches': searches, 'documents': ordered, 'cited': sum(1 for doc in ordered if doc['cited']),
+            'complete': all('results' in entry for entry in searches)}
 
 
 def plain_text(text):
@@ -175,7 +173,7 @@ def caution_text(items):
                 # The other reading carries the name of the role who reads it that way.
                 values = {'text': item[key], 'name': item.get('other_role', '').strip() or _('상대')}
                 lines.append((label or _('%(name)s의 해석: %(text)s')) % values)
-        lines += source_lines(item) + ['']
+        lines.append('')  # No server-source lines: only PolicyLens has them, so they would give its side away. Page 5 shows them.
     return '\n'.join(lines)
 
 

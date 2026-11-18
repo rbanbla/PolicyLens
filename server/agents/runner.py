@@ -231,22 +231,18 @@ def add_note(run, pk):
         raise ValueError(gettext('토론이 끝났거나 이미 추가한 메모예요.'))
 
 def baseline(run):
-    # The comparison arm: same model and document, the question a user would type, no pipeline or checks.
+    # The comparison arm: same model and document, the question a user would type, answered in one call into the same caution fields.
+    # No roles, debate, sources, quote checks or repair: only the shape is checked, so both sides of the comparison show the same fields.
     role = run.analysis['roles'][run.selected_role]['name']
-    text = output_text(call_model(run, 'baseline', {'model': run.model, 'store': False, 'instructions': run.prompts['baseline_en' if run.language == 'en' else 'baseline'].replace('{role}', role), 'input': json.dumps({'pages': numbered_pages(run.pages)}, ensure_ascii=False), 'max_output_tokens': 6000}, ready_key(run))).strip()
-    if not text:
+    payload = {'model': run.model, 'store': False, 'instructions': run.prompts['baseline_en' if run.language == 'en' else 'baseline'].replace('{role}', role),
+               'input': json.dumps({'pages': numbered_pages(run.pages)}, ensure_ascii=False), 'max_output_tokens': 6000,
+               'text': {'format': {'type': 'json_schema', 'name': 'baseline', 'strict': True, 'schema': BASELINE_ITEMS}}}
+    text = output_text(call_model(run, 'baseline', payload, ready_key(run))).strip()
+    output = json.loads(text) if text else {'items': []}
+    validate_shape(output, BASELINE_ITEMS)
+    if not output['items']:
         raise ValueError(gettext('모델 응답이 비어 있습니다. 다시 시도하세요.'))
-    run.baseline = text
-    run.baseline_items = baseline_items(run, text) if 'baseline_format' in run.prompts else []
+    run.baseline, run.baseline_items = text, output['items']
     run.evaluation = {'pipeline': random.choice('AB')}
     run.error = ''
     run.save(update_fields=['baseline', 'baseline_items', 'evaluation', 'error', 'calls'])
-
-def baseline_items(run, text):
-    # Only the answer goes in, not the document, so the copy cannot add what the single prompt did not find. Nothing checks it on purpose.
-    payload = {'model': run.model, 'store': False, 'instructions': run.prompts['baseline_format'], 'input': json.dumps({'baseline_answer': text}, ensure_ascii=False),
-               'max_output_tokens': 6000, 'text': {'format': {'type': 'json_schema', 'name': 'baseline_items', 'strict': True, 'schema': BASELINE_ITEMS}}}
-    items = json.loads(output_text(call_model(run, 'baseline', payload, ready_key(run), 'format')))['items']
-    if not items:
-        raise ValueError(gettext('모델 응답이 비어 있습니다. 다시 시도하세요.'))
-    return items

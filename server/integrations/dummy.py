@@ -14,12 +14,6 @@ ROLES = [('정책 수혜자', 'explicit', ['서울', '혼자 거주']), ('집행
 SIGNALS = ['모호성', '재량 집중', '부담 전가']
 PRIORITIES = ['높음', '중간', '낮음']
 RESPONSES = ['반박', '제한', '수용']
-BASELINE = """## 더미 답변
-
-이 답변은 UI 확인용 더미 데이터예요.
-
-1. **지원 대상 기준** 문서에 세부 기준이 없어 신청 전에 확인이 필요해요.
-2. **신청 기한** 기한을 놓치면 다음 회차까지 기다려야 할 수 있어요."""
 
 
 def quotes(pages, count):
@@ -122,16 +116,18 @@ def final(data, schema):
     return {'summary': '더미 데이터: 주의 조항을 정리했어요.', 'items': items}
 
 
-def formatted():
-    blank = {'phrase': '', 'my_reading': '', 'other_role': '', 'other_reading': '', 'check': '', 'question': '', 'uncertainty': ''}
-    return {'items': [{'issue': '지원 대상 기준', 'reason': '문서에 세부 기준이 없어요.', 'page': 0, 'quote': '', 'impact': '신청 전에 확인이 필요해요.', **blank},
-                      {'issue': '신청 기한', 'reason': '기한을 놓치면 다음 회차를 기다려야 해요.', 'page': 0, 'quote': '', 'impact': '지원이 늦어질 수 있어요.', **blank}]}
+def baseline(data):
+    # The single prompt fills the same fields as the final step, so the comparison screen shows both sides alike.
+    return {'items': [{'issue': f'더미 단일 답변 {number + 1}: 기준이 문서에 없어요', 'reason': '더미 데이터예요. 문서가 세부 기준을 정하지 않았어요.',
+                       'page': cite['page'], 'quote': cite['quote'], 'impact': '신청 전에 기준을 확인해야 해요.', 'phrase': cite['quote'][:12].strip(),
+                       'my_reading': '이 표현은 넓은 범위를 뜻해요. 그러면 지원 대상이 돼요.', 'other_role': '집행 기관',
+                       'other_reading': '이 표현은 좁은 범위를 뜻해요. 그러면 지원에서 빠질 수 있어요.', 'check': '공고문에서 세부 기준을 확인하세요.',
+                       'question': '세부 기준은 언제 공개되나요?', 'uncertainty': '세부 기준이 문서에 없어요.'}
+                      for number, cite in enumerate(quotes(pages_of(data), 2))]}
 
 
 def respond(payload):
     time.sleep(DELAY)
-    if 'text' not in payload:
-        return message(BASELINE)  # The single-prompt comparison arm asks for plain text.
     schema = payload['text']['format']['schema']['properties']
     body = payload['input']
     data = json.loads(body[0]['content'] if isinstance(body, list) else body)
@@ -139,8 +135,8 @@ def respond(payload):
         return message(analysis(data))
     if 'speaker' in schema:
         return moderator(payload, data)
-    if payload['text']['format']['name'] == 'baseline_items':
-        return message(formatted())
+    if payload['text']['format']['name'] == 'baseline':
+        return message(baseline(data))
     if 'excluded' in schema:
         return message(issues(data))
     if 'response' in schema['items']['items']['properties']:
