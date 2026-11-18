@@ -1,6 +1,9 @@
+import datetime
+import gzip
 import json
 import re
 import tempfile
+import xml.etree.ElementTree as ET
 from copy import deepcopy
 from io import StringIO
 from pathlib import Path
@@ -18,9 +21,10 @@ from .agents.schemas import BASELINE_ITEMS, report
 from .agents.runner import MAX_TOOL_ROUNDS
 from .agents.tools.documents import align_citations, check_quote
 from .agents.tools.personas import match_persona
-from .agents.tools.sources import new_research, read_source, run_tool, search_sources
+from .agents.tools.sources import compact, related
 from .agents.validation import validate_moderator, validate_report
 from .integrations import transport
+from .integrations.policy_suggest import briefing_text, newest_youth_policies
 
 TEXT = '임차인은 월세를 지원받는다. 임대인은 임대차 신고에 협조한다. 지자체는 지원 대상을 따로 정할 수 있다.'
 CITATION = {'page': 1, 'quote': '임차인은 월세를 지원받는다.'}
@@ -37,7 +41,7 @@ ANALYSIS = {'document_type': '지원 공고', 'policy_field': '청년 주거', '
             'summary': '월세 지원 정책', 'status': 'ok', 'selection_note': '수혜자·부담자·집행자',
             'other_stakeholders': [], 'roles': [role('임차인'), role('임대인', 'implied'), role('지자체')]}
 TWO_ROLES = dict(ANALYSIS, roles=ANALYSIS['roles'][:2])
-ISSUE = {'issue': '지원 대상 기준', 'signal': '재량 집중', 'priority': '높음', 'reason': '결정권 집중', 'contested': '입장 차이 내용', 'question': '기준은 무엇인가?', 'low_relevance': []}
+ISSUE = {'issue': '지원 대상 기준', 'signal': '재량 집중', 'priority': '높음', 'reason': '결정권 집중', 'contested': '입장 차이 내용', 'question': '기준은 무엇인가?', 'low_relevance': [], 'search_terms': ['기초연구사업']}
 
 
 def positions(count):
@@ -46,8 +50,8 @@ def positions(count):
 
 ITEMS = {
     'issues': {**ISSUE, 'positions': positions(3)},
-    'debate': {'issue': '지원 대상 기준', 'claim_summary': '상대 주장 요약', 'response': '반박', 'stake': '지원 대상에서 빠지지 않는 것', 'reason': '상대 주장 요약과 사정', 'request': '기준 공개 요청', 'condition': '기준 공개 시 수용', 'sources': []},
-    'final': {'issue': '지원 대상 기준', 'signal': '재량 집중', 'priority': '높음', 'reason': '결정 전 확인 필요', 'impact': '지원에서 빠질 수 있다', 'phrase': '월세를 지원받는다', 'my_reading': '기준이 없으면 탈락할 수 있다고 읽는다', 'other_role': '지자체', 'other_reading': '지자체는 재량으로 대상을 정할 수 있다고 읽는다', 'check': '공고문 확인', 'question': '기준은 언제 공개되나?', 'uncertainty': '세부 기준이 문서에 없다', 'sources': []},
+    'debate': {'issue': '지원 대상 기준', 'claim_summary': '상대 주장 요약', 'response': '반박', 'stake': '지원 대상에서 빠지지 않는 것', 'reason': '상대 주장 요약과 사정', 'request': '기준 공개 요청', 'condition': '기준 공개 시 수용'},
+    'final': {'issue': '지원 대상 기준', 'signal': '재량 집중', 'priority': '높음', 'reason': '결정 전 확인 필요', 'impact': '지원에서 빠질 수 있다', 'phrase': '월세를 지원받는다', 'my_reading': '기준이 없으면 탈락할 수 있다고 읽는다', 'other_role': '지자체', 'other_reading': '지자체는 재량으로 대상을 정할 수 있다고 읽는다', 'check': '공고문 확인', 'question': '기준은 언제 공개되나?', 'uncertainty': '세부 기준이 문서에 없다'},
 }
 
 
@@ -106,6 +110,9 @@ def result_for(payload, issues=1):
         item['other_role'] = payload['text']['format']['schema']['properties']['items']['items']['properties']['other_role']['enum'][-1]
     if stage != 'issues':
         item['target_ids'] = data['allowed_target_ids']
+        fields = payload['text']['format']['schema']['properties']['items']['items']['properties']
+        if 'evidence' in fields:  # Cite the first evidence the server gave.
+            item['evidence'] = [{'id': fields['evidence']['items']['properties']['id']['enum'][0], 'finding': '자료에서 확인한 내용'}]
         return {'summary': '검토 완료', 'items': [item]}
     items = [{**item, 'issue': item['issue'] if n == 1 else f'다른 쟁점 {n}', 'positions': positions(len(data['roles']))} for n in range(1, issues + 1)]
     return {'summary': '검토 완료', 'items': items, 'excluded': ['시행일은 자명해 제외했다.']}
@@ -995,46 +1002,39 @@ class ReviewFlowTests(TestCase):
         self.assertContains(review, 'id="review-runner"')
         self.assertContains(review, 'data-phase="review"')
 
-    def test_page_five_lists_the_server_sources_the_agents_used(self):
-        run = self.completed_run()
-        self.add_source()
-        self.add_source('op-1', 'opinion')
+    def evidence_item(self, number, title):
+        return {'id': f'E{number}', 'source_id': f'doc-{number}', 'page': 1, 'kind': '정책', 'title': title, 'issuer': '과학기술정보통신부',
+                'version': '정책브리핑 2026-11-12', 'published_on': '2026-11-12', 'source_url': f'https://www.korea.kr/{number}', 'excerpt': f'{title}의 발췌문'}
 
-        def seen(doc_id, page, title):
-            return {'source_id': doc_id, 'page': page, 'kind': '정책', 'title': title, 'issuer': '기관', 'version': '1회차', 'source_url': f'https://example.go.kr/{doc_id}'}
-        opening = run.steps[1]  # The user's role opens the issue and cites one of the two pages its search showed.
-        opening['research'] = [{'tool': 'search_sources', 'input': '청년월세', 'found': 2, 'elapsed_ms': 1, 'results': [seen('a', 3, '근거로 쓴 공고'), seen('b', 1, '보기만 한 공고')]}]
-        opening['result']['items'][0]['sources'] = [{**seen('a', 3, '근거로 쓴 공고'), 'quote': '근거로 쓴 인용문', 'finding': '근거로 쓴 공고에서 확인한 내용'}]
-        run.steps[-1]['research'] = [{'tool': 'read_source', 'input': 'a', 'found': 1, 'elapsed_ms': 1, 'results': [seen('a', page, '근거로 쓴 공고')]} for page in (5, 3)]
-        run.save()
-        info = evidence(run)
-        self.assertEqual([(doc['source_id'], doc['pages'], [cite['label'] for cite in doc['cited']]) for doc in info['documents']],
-                         [('a', [3, 5], ['쟁점 토론 · 임차인']), ('b', [1], [])])
-        self.assertEqual((len(info['searches']), info['cited'], info['complete']), (3, 1, True))
-        page = self.client.get(f'/reviews/{run.pk}/?page=proposal')
-        self.assertContains(page, '에이전트가 참고한 서버 자료')
-        self.assertContains(page, '검수를 통과한 정책 1건과 의견 1건')
-        self.assertContains(page, '자료 조회 3회 · 살펴본 문서 2건 · 근거로 쓴 문서 1건')
-        self.assertContains(page, '근거로 쓴 공고에서 확인한 내용')
-        self.assertContains(page, '찾아봤지만 쓰지 않음')
-        self.assertContains(page, '청년월세 (2건)')
-        self.assertNotContains(page, '의견서')
-        self.assertNotContains(page, '검색 결과 목록을 저장하기 전')
-        self.assertEqual(self.client.get(f'/reviews/{run.pk}/feedback/0/').status_code, 404)  # The letters and their download are gone.
-
-    def test_page_five_explains_runs_without_saved_results_or_sources(self):
+    def test_page_five_lists_only_the_documents_the_agents_cited(self):
         run = self.completed_run()
-        self.assertContains(self.client.get(f'/reviews/{run.pk}/?page=proposal'), '이 검토에서는 에이전트가 서버 자료를 찾아보지 않았어요.')
-        # A run from before the search results were kept still lists what it cited.
-        run.steps[1]['research'] = [{'tool': 'search_sources', 'input': '청년월세', 'found': 1, 'elapsed_ms': 1}]
-        run.steps[1]['result']['items'][0]['sources'] = [{'source_id': 'a', 'page': 2, 'quote': '이전 인용문', 'finding': '이전 실행에서 확인한 내용',
-                                                          'kind': '정책', 'title': '이전 공고', 'issuer': '기관', 'version': '1회차', 'source_url': ''}]
+        opening = run.steps[1]  # The user's role opens the issue and cites one of the two documents it was given.
+        opening['evidence'] = [self.evidence_item(1, '기초연구사업 시행계획'), self.evidence_item(2, '보기만 한 보도자료')]
+        opening['search'] = {'terms': ['기초연구사업'], 'found': 2, 'elapsed_ms': 1}
+        opening['result']['items'][0]['evidence'] = [{'id': 'E1', 'finding': '신진연구자 지원이 늘었다'}]
+        run.steps[-1]['evidence'] = [self.evidence_item(1, '기초연구사업 시행계획')]
+        run.steps[-1]['result']['items'][0]['evidence'] = [{'id': 'E1', 'finding': '최종 정리에서 확인한 내용'}]
         run.save()
-        info = evidence(run)
-        self.assertEqual(([(doc['source_id'], doc['pages'], len(doc['cited'])) for doc in info['documents']], info['complete']), ([('a', [], 1)], False))
+        self.assertEqual([(doc['source_id'], [cite['label'] for cite in doc['cites']]) for doc in evidence(run)],
+                         [('doc-1', ['쟁점 토론 · 임차인', '주의 조항 정리'])])
         page = self.client.get(f'/reviews/{run.pk}/?page=proposal')
-        self.assertContains(page, '이전 실행에서 확인한 내용')
-        self.assertContains(page, '검색 결과 목록을 저장하기 전')
+        for shown in ('에이전트가 참고한 서버 자료', '기초연구사업 시행계획', '신진연구자 지원이 늘었다', '최종 정리에서 확인한 내용', 'https://www.korea.kr/1'):
+            self.assertContains(page, shown)
+        self.assertContains(page, '기초연구사업 시행계획의 발췌문', count=2)  # Once in the list, once in the caution card.
+        for hidden in ('보기만 한 보도자료', '찾지 못했어요', '자료 조회', '찾아봤지만', '검수를 통과한', '검색 결과 목록을 저장하기 전', '의견서'):
+            self.assertNotContains(page, hidden)
+        self.assertNotContains(self.client.get(f'/reviews/{run.pk}/?page=review'), '다른 자료에서 확인한 내용')
+        self.assertEqual(self.client.get(f'/reviews/{run.pk}/feedback/0/').status_code, 404)
+
+    def test_page_five_has_no_panel_without_cited_sources(self):
+        run = self.completed_run()
+        self.assertNotContains(self.client.get(f'/reviews/{run.pk}/?page=proposal'), 'id="evidence"')
+        run.steps[1]['evidence'] = [self.evidence_item(1, '보기만 한 보도자료')]
+        run.steps[1]['search'] = {'terms': ['기초연구사업'], 'found': 1, 'elapsed_ms': 1}
+        run.save()
+        page = self.client.get(f'/reviews/{run.pk}/?page=proposal')
+        self.assertNotContains(page, 'id="evidence"')
+        self.assertNotContains(page, '보기만 한 보도자료')
 
     def baseline_replies(self, text='단일 답변'):
         # One call: the single prompt answers straight into the caution fields.
@@ -1215,12 +1215,50 @@ class ReviewFlowTests(TestCase):
 
     # Server data: agents look things up beyond the uploaded document.
 
-    def add_source(self, doc_id='seoul-rent', kind='policy', pages=('국토부 청년월세 수 혜 자 는 중복 지원을 받을 수 없다.',)):
-        return Source.objects.create(doc_id=doc_id, kind=kind, title='국토부 청년월세 공고', issuer='국토교통부', version='2026년 1회차',
-                                     source_url='https://example.go.kr/1', pages=list(pages))
+    def add_source(self, doc_id='seoul-rent', kind='policy', pages=('국토부 청년월세 수 혜 자 는 중복 지원을 받을 수 없다.',), title='국토부 청년월세 공고', published_on=None):
+        return Source.objects.create(doc_id=doc_id, kind=kind, title=title, issuer='국토교통부', version='2026년 1회차', published_on=published_on,
+                                     source_url='https://example.go.kr/1', pages=list(pages), search_text=compact(' '.join([title, '국토교통부', *pages])))
 
-    def tool_call(self, name='search_sources', arguments=None, call_id='c1'):
-        arguments = {'query': '청년월세 중복', 'kind': 'all'} if arguments is None else arguments
+    def test_related_needs_a_rare_term(self):
+        # Words every notice shares cannot make a document evidence; one specific word must match.
+        for number in range(3):
+            self.add_source(f'common-{number}', pages=['청년 지원 기준을 정한다.'], title=f'흔한 공고 {number}')
+        self.add_source('research', pages=['기초연구사업 청년 지원 기준'], title='기초연구사업 시행계획 안내')
+        self.assertEqual(related([TEXT], ['청년', '지원', '기준'], None, 1), [])
+        with self.assertNumQueries(2):  # One pass counts every word, one fetches the candidates: the debate turn waits on this.
+            found = related([TEXT], ['기초연구사업', '청년', '지원'], None, 1)
+        self.assertEqual([(e['id'], e['source_id']) for e in found], [('E1', 'research')])
+
+    def test_related_ranks_rarer_terms_first_and_caps_five(self):
+        for doc_id, page in [('a1', '신진연구자'), ('a2', '신진연구자'), ('b1', '한국연구재단'), ('b2', '한국연구재단'), ('c1', '연구장비'), ('c2', '연구장비'),
+                             ('both', '신진연구자와 한국연구재단'), ('x1', '다른 안내'), ('x2', '다른 안내'), ('x3', '다른 안내')]:
+            self.add_source(doc_id, pages=[page], title=f'공고 {doc_id}')
+        found = related([TEXT], ['신진연구자', '한국연구재단', '연구장비'], None, 4)
+        self.assertEqual((found[0]['source_id'], found[0]['id'], len(found)), ('both', 'E4', 5))
+
+    def test_related_skips_the_uploaded_document_and_its_pdf(self):
+        upload = ['청년 기초연구사업 발표\n\n신진연구자 지원을 늘린다.']
+        self.add_source('same', pages=upload, title='청년 기초연구사업 발표')
+        self.add_source('pdf', pages=['같은 보도자료를 PDF로 옮긴 글. 신진연구자'], title='청년 기초연구사업 발표')
+        self.add_source('other', pages=['신진연구자 지원 안내'], title='한국연구재단 공고문 안내')
+        self.assertEqual([e['source_id'] for e in related(upload, ['신진연구자'], None, 1)], ['other'])
+
+    def test_related_respects_as_of_and_latin_boundaries(self):
+        self.add_source('before', pages=['생성형 AI를 활용하는 지침'], published_on='2026-01-01')
+        self.add_source('after', pages=['생성형 AI 지침 개정'], published_on='2026-09-01')
+        self.add_source('mail', pages=['문의 help@gmail.com'], published_on='2026-01-01')
+        self.add_source('opinion', kind='opinion', pages=['AI 의견'], published_on='2026-01-01')
+        self.assertEqual([e['source_id'] for e in related([TEXT], ['AI'], datetime.date(2026, 4, 30), 1)], ['before'])
+
+    def test_related_excerpt_opens_at_the_terms(self):
+        self.add_source('long', pages=['첫 쪽 내용', '앞 문장. ' * 100 + '한국연구재단 기초연구사업 공고' + ' 뒤 문장.' * 100], title='연구 공고 안내')
+        found = related([TEXT], ['기초연구사업'], None, 1)[0]
+        self.assertEqual(found['page'], 2)
+        self.assertLessEqual(len(found['excerpt']), 400)
+        self.assertIn('기초연구사업', found['excerpt'])
+        self.assertEqual({key for key in found}, {'id', 'source_id', 'page', 'kind', 'title', 'issuer', 'version', 'published_on', 'source_url', 'excerpt'})
+
+    def tool_call(self, name, arguments, call_id='c1'):
         return {'status': 'completed', 'output': [{'type': 'function_call', 'call_id': call_id, 'name': name, 'arguments': json.dumps(arguments)}]}
 
     def selected_run(self):
@@ -1230,156 +1268,175 @@ class ReviewFlowTests(TestCase):
         run.refresh_from_db()
         return run
 
-    def role_result(self, **source):
-        item = {**ITEMS['debate'], 'citation': CITATION, 'target_ids': ['s1-i1'], 'sources': [source] if source else []}
-        return response({'summary': 's', 'items': [item]})
+    def role_result(self):
+        return response({'summary': 's', 'items': [{**ITEMS['debate'], 'citation': CITATION, 'target_ids': ['s1-i1']}]})
 
     GOOD_SOURCE = {'source_id': 'seoul-rent', 'page': 1, 'quote': '수혜자는 중복 지원을 받을 수 없다', 'finding': '중복 지원 불가'}
-    SEEN = {'source_id': 'seoul-rent', 'page': 1, 'kind': '정책', 'title': '국토부 청년월세 공고', 'issuer': '국토교통부',
-            'version': '2026년 1회차', 'source_url': 'https://example.go.kr/1'}
-
-    def test_search_matches_across_broken_spacing_and_filters_kind(self):
-        self.add_source()
-        self.add_source('op-1', 'opinion', ['청년월세 중복 때문에 신청을 포기했다.'])
-        research = new_research()
-        found = search_sources([TEXT], research, '수혜자 청년월세', 'all')
-        self.assertEqual(found['results'][0]['source_id'], 'seoul-rent')
-        self.assertEqual({r['source_id'] for r in search_sources([TEXT], new_research(), '청년월세', 'opinion')['results']}, {'op-1'})
-        self.assertEqual(search_sources([TEXT], new_research(), '존재하지않는말', 'all')['results'], [])
-        self.assertIn(('seoul-rent', 1), research['opened'])
-
-    def test_search_finds_variant_words_and_prefers_recent_sources(self):
-        self.add_source('old-round', pages=['국토교통부 청년월세 특별지원 중복수혜 지원 종료 안내 2023년 공고'])
-        Source.objects.filter(doc_id='old-round').update(published_on='2023-01-01', title='옛 공고', issuer='서울시')
-        self.add_source('notice', pages=['국토부 청년월세 지원 사업 중복 선정자 지급중지 안내'])
-        Source.objects.filter(doc_id='notice').update(published_on='2026-09-15', title='중복 선정자 지급중지 안내', issuer='서울시')
-        research = new_research('2026-10-01')
-        found = search_sources([TEXT], research, '국토교통부 청년월세 중복수혜', 'all')['results']
-        self.assertEqual(found[0]['source_id'], 'notice')
-        self.assertTrue(search_sources([TEXT], new_research(), '국토교통부', 'all')['results'][0]['excerpt'].startswith('국토부'))
-
-    def test_search_never_returns_the_uploaded_document(self):
-        self.add_source(pages=[TEXT])
-        self.assertEqual(search_sources([TEXT], new_research(), '임차인', 'all')['results'], [])
-        self.assertIn('error', read_source([TEXT], new_research(), 'seoul-rent', 1))
-
-    def test_read_source_rejects_bad_page_and_unknown_id(self):
-        self.add_source()
-        self.assertIn('error', read_source([TEXT], new_research(), 'seoul-rent', 2))
-        self.assertIn('error', read_source([TEXT], new_research(), 'nope', 1))
-
-    def test_tool_log_keeps_what_each_call_showed(self):
-        # A snapshot per call, so page 5 can list what was looked at even after the stored sources change.
-        self.add_source()
-        research = new_research()
-        run_tool([TEXT], research, {'name': 'read_source', 'arguments': json.dumps({'source_id': 'seoul-rent', 'page': 1})})
-        run_tool([TEXT], research, {'name': 'read_source', 'arguments': json.dumps({'source_id': 'seoul-rent', 'page': 9})})
-        run_tool([TEXT], research, {'name': 'search_sources', 'arguments': '{bad'})
-        self.assertEqual([entry['results'] for entry in research['log']], [[self.SEEN], [], []])
-
-    def test_agent_searches_then_answers_with_a_verified_snapshot(self):
-        self.add_source()
-        run = self.selected_run()
-        with patch('server.integrations.transport.call', side_effect=[self.tool_call(), self.role_result(**self.GOOD_SOURCE)]) as model:
-            self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '1'})
-        run.refresh_from_db()
-        self.assertEqual(run.error, '')
-        self.assertEqual(model.call_count, 2)
-        self.assertEqual(model.call_args_list[0].args[0]['tools'][0]['name'], 'search_sources')
-        self.assertEqual(model.call_args_list[0].args[0]['tool_choice'], 'required')
-        self.assertNotIn('tool_choice', model.call_args_list[1].args[0])
-        self.assertEqual(model.call_args_list[1].args[0]['input'][-1]['type'], 'function_call_output')
-        step = run.steps[1]
-        self.assertEqual([{k: v for k, v in log.items() if k != 'elapsed_ms'} for log in step['research']],
-                         [{'tool': 'search_sources', 'input': '청년월세 중복', 'found': 1, 'results': [self.SEEN]}])
-        self.assertGreaterEqual(step['research'][0]['elapsed_ms'], 0)
-        self.assertEqual(step['result']['items'][0]['sources'][0]['title'], '국토부 청년월세 공고')
-        Source.objects.all().delete()
-        self.assertContains(self.client.get(f'/reviews/{run.pk}/?page=review'), '지원 대상')
-
-    def test_step_limit_forces_an_answer_without_more_tools(self):
-        self.add_source()
-        run = self.selected_run()
-        replies = [self.tool_call(call_id=f'c{n}') for n in range(MAX_TOOL_ROUNDS)] + [self.role_result()]
-        with patch('server.integrations.transport.call', side_effect=replies) as model:
-            self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '1'})
-        run.refresh_from_db()
-        self.assertEqual(run.error, '')
-        self.assertEqual(model.call_count, MAX_TOOL_ROUNDS + 1)
-        self.assertEqual(model.call_args.args[0]['tool_choice'], 'none')
-
-    def test_uncited_or_unread_source_goes_to_repair_with_what_was_read(self):
-        self.add_source()
-        run = self.selected_run()
-        bad = {**self.GOOD_SOURCE, 'quote': '문서에 없는 인용문입니다'}
-        with patch('server.integrations.transport.call', side_effect=[self.tool_call(), self.role_result(**bad), self.role_result(**self.GOOD_SOURCE)]) as model:
-            self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '1'})
-        run.refresh_from_db()
-        self.assertEqual(run.error, '')
-        repair = model.call_args.args[0]
-        self.assertNotIn('tools', repair)
-        self.assertEqual(data_of(repair)['server_sources'][0]['source_id'], 'seoul-rent')
-        run = self.selected_run()
-        with patch('server.integrations.transport.call', return_value=self.role_result(**self.GOOD_SOURCE)):
-            self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '1'})
-        run.refresh_from_db()
-        self.assertIn('도구로 읽지 않은', run.error)
 
     def unwrapped(self, payload, issues=1):
         if isinstance(payload['input'], list):
             payload = {**payload, 'input': payload['input'][0]['content']}
         return response(result_for(payload, issues))
 
-    def test_moderator_does_not_search_and_each_roles_first_statement_must(self):
-        self.add_source()
-        run = self.selected_run()
-        with patch('server.integrations.transport.call', side_effect=[self.tool_call(), self.role_result(**self.GOOD_SOURCE)]):
-            self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '1'})
-        seen = []
+    def research_source(self, doc_id='research', title='기초연구사업 시행계획 안내'):
+        return self.add_source(doc_id, pages=['한국연구재단 기초연구사업 신진연구자 지원'], title=title)
+
+    def recording(self, seen, issues=1):
         def reply(payload, key):
             seen.append(payload)
-            return self.unwrapped(payload)
-        with patch('server.integrations.transport.call', side_effect=reply):
-            self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '2'})
-        self.assertEqual(stage_of(seen[0]), 'moderator')
-        self.assertEqual([tool['name'] for tool in seen[0]['tools']], ['note_issue'])  # It may note issues but never search.
-        self.assertIn('국토부', seen[0]['input'][0]['content'])  # What a role found is shared from the debate on.
-        self.assertNotIn('"research"', seen[0]['input'][0]['content'])
-        self.assertEqual(seen[1]['tool_choice'], 'required')
+            return self.unwrapped(payload, issues)
+        return reply
 
-    def test_a_roles_later_statement_searches_only_when_the_model_asks(self):
-        self.add_source()
+    @staticmethod
+    def item_fields(payload):
+        return payload['text']['format']['schema']['properties']['items']['items']['properties']
+
+    def test_note_rounds_are_capped_then_the_moderator_must_answer(self):
+        run = self.selected_run()
+        self.run_steps(run, 1)  # The opening statement.
+        notes = [self.tool_call('note_issue', {'issue': f'메모 {n}', 'reason': '이유', 'page': 1, 'quote': '임대인은 임대차 신고에 협조한다.'}, f'c{n}')
+                 for n in range(MAX_TOOL_ROUNDS)]
+        with patch('server.integrations.transport.call', side_effect=lambda payload, key: notes.pop(0) if notes else self.unwrapped(payload)) as model:
+            self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '2'})
+        run.refresh_from_db()
+        self.assertEqual(run.error, '')
+        self.assertEqual(model.call_args_list[MAX_TOOL_ROUNDS].args[0]['tool_choice'], 'none')
+
+    def test_issues_step_asks_for_search_terms(self):
         run = self.create_run()
         self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
-        with patch('server.integrations.transport.call', side_effect=lambda payload, key: self.unwrapped(payload, 2)):
-            for _ in range(5):
-                run.refresh_from_db()
-                self.client.post(f'/reviews/{run.pk}/step/', {'cursor': str(len(run.steps))})
-        seen = []
-        def reply(payload, key):
-            seen.append(payload)
-            return self.unwrapped(payload, 2)
-        with patch('server.integrations.transport.call', side_effect=reply):
-            self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '5'})  # The user's role opens the second issue.
-        self.assertEqual(json.loads(seen[0]['input'][0]['content'])['acting_role']['name'], '임차인')
-        self.assertIn('tools', seen[0])
-        self.assertNotIn('tool_choice', seen[0])
+        model, _ = self.run_steps(run, 1)
+        self.assertIn('search_terms', self.item_fields(model.call_args.args[0]))
+        run.refresh_from_db()
+        self.assertEqual(run.steps[0]['result']['items'][0]['search_terms'], ['기초연구사업'])
 
-    def test_empty_server_data_and_old_runs_stay_on_the_document(self):
+    def test_first_statement_gets_issue_evidence_and_later_ones_reuse_it(self):
+        self.research_source()
         run = self.selected_run()
+        seen = []
+        with patch('server.integrations.transport.call', side_effect=self.recording(seen)):
+            self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '1'})
+        opening = seen[0]
+        self.assertNotIn('tools', opening)
+        self.assertNotIn('tool_choice', opening)
+        data = json.loads(opening['input'])
+        self.assertEqual(list(data)[:3], ['pages', 'issue_evidence', 'history'])  # The same opening text on every turn of the issue, for the model's cache.
+        self.assertEqual((data['issue_evidence'][0]['id'], data['issue_evidence'][0]['title']), ('E1', '기초연구사업 시행계획 안내'))
+        self.assertEqual(self.item_fields(opening)['evidence']['items']['properties']['id']['enum'], ['E1'])
+        run.refresh_from_db()
+        step = run.steps[1]
+        self.assertEqual((step['evidence'][0]['id'], step['search']['found'], step['result']['items'][0]['evidence'][0]['id']), ('E1', 1, 'E1'))
+        seen.clear()
+        with patch('server.agents.runner.related') as lookup, patch('server.integrations.transport.call', side_effect=self.recording(seen)):
+            self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '2'})
+        lookup.assert_not_called()
+        statement = next(payload for payload in seen if stage_of(payload) == 'debate')
+        self.assertEqual(json.loads(statement['input'])['issue_evidence'][0]['id'], 'E1')
+        run.refresh_from_db()
+        self.assertNotIn('evidence', run.steps[2])
+
+    def test_issue_without_evidence_omits_the_field(self):
+        self.add_source('other', pages=['다른 내용'], title='다른 공고 안내문입니다')
+        run = self.selected_run()
+        with patch('server.integrations.transport.call', side_effect=report_response) as model:
+            self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '1'})
+        self.assertNotIn('evidence', self.item_fields(model.call_args.args[0]))
+        run.refresh_from_db()
+        self.assertEqual((run.error, run.steps[1]['evidence']), ('', []))
+
+    def test_evidence_ids_stay_unique_across_issues_and_retries(self):
+        self.research_source()
+        run = self.create_run()
+        self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
+        self.run_steps(run, 1, reply=two_issues)
+        calls = []
+        def first_rejected(payload, key):
+            out = result_for(payload, 2)
+            if not calls:
+                out['items'][0]['citation'] = {'page': 1, 'quote': '문서에 없는 인용문입니다'}
+            calls.append(payload)
+            return response(out)
+        with patch('server.integrations.transport.call', side_effect=first_rejected):
+            self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '1'})
+        run.refresh_from_db()
+        self.assertEqual((run.error, len(calls), [e['id'] for e in run.steps[1]['evidence']]), ('', 2, ['E1']))
+        self.run_steps(run, 4, reply=two_issues)  # Two more statements, the moderator closes, the second issue opens.
+        run.refresh_from_db()
+        self.assertEqual([[e['id'] for e in step['evidence']] for step in run.steps if 'evidence' in step], [['E1'], ['E2']])
+
+    def test_added_note_issues_search_with_their_own_words(self):
+        from django.utils import timezone
+        self.add_source('note-source', pages=['임대차 신고협조의무 안내'], title='신고 안내 공고문입니다')
+        run = self.selected_run()
+        run.notes.create(step=1, during='s1-i1', issue='임대인의 신고 협조 부담', reason='신고협조의무가 임대인에게 넘어온다',
+                         page=1, quote='임대인은 임대차 신고에 협조한다.', added_at=timezone.now())
+        self.run_steps(run, 5)  # Three statements and the close on the first issue, then the note opens.
+        run.refresh_from_db()
+        note_step = run.steps[5]
+        self.assertTrue(note_step['moderator']['next'][0]['issue_id'].startswith('note-'))
+        self.assertEqual([e['source_id'] for e in note_step['evidence']], ['note-source'])
+
+    def test_final_gets_only_the_cited_evidence(self):
+        self.research_source()
+        self.research_source('research-2', '기초연구사업 예산 보도자료')
+        run = self.create_run()
+        self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
+        seen = []
+        self.run_to_end(run, reply=self.recording(seen))
+        final = next(payload for payload in seen if stage_of(payload) == 'final')
+        data = json.loads(final['input'])
+        self.assertEqual((list(data)[:2], [e['id'] for e in data['evidence']]), (['pages', 'evidence'], ['E1']))  # E2 was found but never cited.
+        self.assertEqual(self.item_fields(final)['evidence']['items']['properties']['id']['enum'], ['E1'])
+        run.refresh_from_db()
+        self.assertEqual([e['id'] for e in run.steps[-1]['evidence']], ['E1'])
+        # Nothing cited in the debate: the final step has no evidence field.
+        run = self.create_run()
+        self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
+        seen = []
+        def uncited(payload, key):
+            seen.append(payload)
+            out = result_for({**payload, 'input': payload['input'][0]['content']} if isinstance(payload['input'], list) else payload)
+            for item in out.get('items', []) if stage_of(payload) == 'debate' else []:
+                item['evidence'] = []
+            return response(out)
+        self.run_to_end(run, reply=uncited)
+        self.assertNotIn('evidence', self.item_fields(next(payload for payload in seen if stage_of(payload) == 'final')))
+
+    def test_final_evidence_lists_each_document_once(self):
+        # Issues on one program find the same documents under new numbers; the final step needs each passage once.
+        self.research_source()
+        run = self.create_run()
+        self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
+        seen = []
+        self.run_to_end(run, reply=self.recording(seen, issues=2))
+        data = json.loads(next(payload for payload in seen if stage_of(payload) == 'final')['input'])
+        self.assertEqual([e['id'] for e in data['evidence']], ['E1'])  # The second issue cited E2, the same page.
+
+    def test_runs_without_the_evidence_prompt_read_the_document_only(self):
+        run = self.selected_run()  # No server sources at all.
         with patch('server.integrations.transport.call', return_value=self.role_result()) as model:
             self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '1'})
         self.assertNotIn('tools', model.call_args.args[0])
-        self.assertIsInstance(model.call_args.args[0]['input'], str)
-        self.add_source()
+        self.assertNotIn('issue_evidence', json.loads(model.call_args.args[0]['input']))
+        self.research_source()
         run = self.selected_run()
-        run.prompts.pop('sources')
+        run.prompts.pop('evidence')  # A run started before evidence existed, or evaluate --no-sources.
         run.save()
         with patch('server.integrations.transport.call', return_value=self.role_result()) as model:
             self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '1'})
-        self.assertNotIn('tools', model.call_args.args[0])
+        self.assertNotIn('issue_evidence', json.loads(model.call_args.args[0]['input']))
+        run.refresh_from_db()
+        self.assertNotIn('evidence', run.steps[1])
 
-    def test_final_card_and_panel_show_server_evidence(self):
+    def test_call_log_keeps_cached_tokens(self):
+        for usage in ({'input_tokens': 10, 'output_tokens': 2, 'input_tokens_details': {'cached_tokens': 1024}},
+                      {'prompt_tokens': 10, 'completion_tokens': 2, 'prompt_tokens_details': {'cached_tokens': 1024}}):
+            with patch('server.integrations.transport.call', return_value={**response(ANALYSIS), 'usage': usage}):
+                self.client.post('/', {'text': TEXT})
+            self.assertEqual(ReviewRun.objects.latest('id').calls[0]['cached_tokens'], 1024)
+
+    def test_old_runs_still_list_their_cited_sources(self):
+        # Runs from before the evidence numbers stored a copied quote on each item; they show the same list and cards.
         run = self.completed_run()
         source = {**self.GOOD_SOURCE, 'title': '국토부 청년월세 공고', 'version': '2026년 1회차', 'issuer': '국토교통부', 'kind': '정책', 'source_url': 'https://example.go.kr/1'}
         for stage in (-1, 3):
@@ -1387,12 +1444,10 @@ class ReviewFlowTests(TestCase):
         run.steps[-1]['research'] = [{'tool': 'search_sources', 'input': '청년월세 중복', 'found': 1}]
         run.save()
         page = self.client.get(f'/reviews/{run.pk}/?page=proposal')
-        self.assertContains(page, '다른 자료에서 확인한 내용')
-        self.assertContains(page, '자료 조회 기록 1건')
-        self.assertContains(page, 'rel="noopener"')
-        # One document card holds every step that cited it.
-        self.assertEqual([cite['label'] for cite in evidence(run)['documents'][0]['cited']], ['쟁점 토론 · 지자체', '주의 조항 정리'])
-        self.assertNotContains(self.client.get(f'/reviews/{run.pk}/?page=review'), '다른 자료에서 확인한 내용')
+        for shown in ('에이전트가 참고한 서버 자료', '다른 자료에서 확인한 내용', '수혜자는 중복 지원을 받을 수 없다', 'rel="noopener"'):
+            self.assertContains(page, shown)
+        self.assertNotContains(page, '자료 조회')
+        self.assertEqual([cite['label'] for cite in evidence(run)[0]['cites']], ['쟁점 토론 · 지자체', '주의 조항 정리'])
 
     def test_chat_transport_carries_tool_turns_both_ways(self):
         class Body:
@@ -1444,18 +1499,104 @@ class ReviewFlowTests(TestCase):
         self.assertEqual(str(Source.objects.get(doc_id='good').published_on), '2026-04-30')
         self.assertEqual(str(Source.objects.get(doc_id='op-reviewed').published_on), '2026-08-10')
 
-    def test_as_of_hides_what_was_published_after_the_document(self):
-        self.add_source('before', pages=['청년월세 사전 자료'])
-        Source.objects.filter(doc_id='before').update(published_on='2026-01-01')
-        self.add_source('after', pages=['청년월세 사후 공지'])
-        Source.objects.filter(doc_id='after').update(published_on='2026-09-15')
-        self.add_source('undated', pages=['청년월세 날짜 없음'])
-        self.add_source('opinion', 'opinion', ['청년월세 의회 발언'])
-        Source.objects.filter(doc_id='opinion').update(published_on='2026-01-01')
-        limited = new_research('2026-04-30')
-        self.assertEqual({r['source_id'] for r in search_sources([TEXT], limited, '청년월세', 'all')['results']}, {'before'})
-        self.assertIn('error', read_source([TEXT], limited, 'after', 1))
-        self.assertEqual(len(search_sources([TEXT], new_research(), '청년월세', 'all')['results']), 4)
+    def briefing_rows(self, folder, rows):
+        reviewed = Path(folder) / 'data' / 'reviewed'
+        reviewed.mkdir(parents=True, exist_ok=True)
+        with gzip.open(reviewed / 'briefing.jsonl.gz', 'wt', encoding='utf-8') as out:
+            out.write('\n'.join(json.dumps(row, ensure_ascii=False) for row in rows))
+
+    def briefing_row(self, number, technical='pass', rights='pass', text=None):
+        return {'doc_id': f'briefing-{number}', 'kind': 'policy', 'title': f'기초연구 예산 발표 {number}', 'issuer': '과학기술정보통신부',
+                'version': '정책브리핑 2026-11-12', 'published_on': '2026-11-12', 'source_url': f'https://www.korea.kr/{number}', 'kogl_type': '1',
+                'text': text or f'기초연구 사업 본문 {number}', 'gate': {'technical': technical, 'rights': rights, 'content': 'auto'}}
+
+    def test_load_sources_reads_the_briefing_file_with_its_automatic_gate(self):
+        with tempfile.TemporaryDirectory() as folder, self.settings(BASE_DIR=Path(folder)):
+            self.briefing_rows(folder, [self.briefing_row(1), self.briefing_row(2, rights='hold'), self.briefing_row(3, technical='hold')])
+            call_command('load_sources', stdout=StringIO())
+        source = Source.objects.get()
+        self.assertEqual((source.doc_id, source.pages, source.published_on.isoformat()), ('briefing-1', ['기초연구 사업 본문 1'], '2026-11-12'))
+        self.assertEqual(source.search_text, compact('기초연구 예산 발표 1 과학기술정보통신부 기초연구 사업 본문 1'))
+        self.assertEqual(len(source.digest), 64)
+
+    def test_load_sources_skips_unchanged_rows_and_drops_removed_ones(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        with tempfile.TemporaryDirectory() as folder, self.settings(BASE_DIR=Path(folder)):
+            self.briefing_rows(folder, [self.briefing_row(1), self.briefing_row(2)])
+            call_command('load_sources', stdout=StringIO())
+            with CaptureQueriesContext(connection) as queries:
+                call_command('load_sources', stdout=StringIO())
+            self.assertEqual([q['sql'][:30] for q in queries if q['sql'].startswith(('INSERT', 'UPDATE'))], [])
+            self.briefing_rows(folder, [self.briefing_row(1, text='바뀐 본문')])
+            call_command('load_sources', stdout=StringIO())
+        self.assertEqual(list(Source.objects.values_list('doc_id', 'pages')), [('briefing-1', ['바뀐 본문'])])
+
+    def news_item(self, number, contents, kogl='1', title=None):
+        return ET.fromstring(f'<NewsItem><NewsItemId>{number}</NewsItemId><ApproveDate>11/12/2026 16:45:00</ApproveDate><Title>{title or f"제목 {number}"}</Title>'
+                             f'<SubTitle1>부제&lt;br&gt;둘째 줄</SubTitle1><DataContents>&lt;p&gt;{contents}&lt;/p&gt;</DataContents>'
+                             f'<MinisterCode>과학기술정보통신부</MinisterCode><OriginalUrl>https://www.korea.kr/{number}</OriginalUrl><KoglType>{kogl}</KoglType></NewsItem>')
+
+    def collected(self, folder):
+        with gzip.open(Path(folder) / 'data' / 'reviewed' / 'briefing.jsonl.gz', 'rt', encoding='utf-8') as lines:
+            return [json.loads(line) for line in lines]
+
+    def test_collect_briefing_writes_gated_rows(self):
+        items = [self.news_item(1, '기초연구 ' * 60), self.news_item(2, '짧은 글'), self.news_item(3, '공공누리 없음 ' * 40, kogl='')]
+        with tempfile.TemporaryDirectory() as folder, self.settings(BASE_DIR=Path(folder)), \
+                patch('server.management.commands.collect_briefing.news_window', return_value=items) as window:
+            call_command('collect_briefing', days=6, stdout=StringIO())
+            rows = self.collected(folder)
+        self.assertEqual(window.call_count, 2)  # Two three-day windows; the same items in both are kept once.
+        self.assertEqual([row['doc_id'] for row in rows], ['briefing-1', 'briefing-2', 'briefing-3'])
+        self.assertEqual(rows[0]['text'], briefing_text(items[0]))
+        self.assertEqual((rows[0]['published_on'], rows[0]['issuer'], rows[0]['source_url'], rows[0]['kogl_type']),
+                         ('2026-11-12', '과학기술정보통신부', 'https://www.korea.kr/1', '1'))
+        self.assertEqual([row['gate'] for row in rows], [{'technical': 'pass', 'rights': 'pass', 'content': 'auto'},
+                                                          {'technical': 'hold', 'rights': 'pass', 'content': 'auto'},
+                                                          {'technical': 'pass', 'rights': 'hold', 'content': 'auto'}])
+
+    def test_collect_briefing_splits_a_full_window_by_day(self):
+        def window(start, end):
+            # The API returns at most 100 rows; a window that fills them is asked again one day at a time.
+            return [self.news_item(n, '본문') for n in range(100)] if start < end else [self.news_item(f'day-{start}', '본문')]
+        with tempfile.TemporaryDirectory() as folder, self.settings(BASE_DIR=Path(folder)), \
+                patch('server.management.commands.collect_briefing.news_window', side_effect=window):
+            call_command('collect_briefing', days=3, stdout=StringIO())
+            rows = self.collected(folder)
+        self.assertEqual(len([row for row in rows if row['doc_id'].startswith('briefing-day-')]), 3)
+
+    def test_newest_policy_text_matches_the_briefing_row(self):
+        # The same news picked from the latest list must be recognised as the uploaded document, so both build the text alike.
+        item = self.news_item(7, '청년 지원 본문', title='청년 정책 발표')
+        with patch('server.integrations.policy_suggest.news_window', return_value=[item]):
+            policies = newest_youth_policies(k=1, today=datetime.date(2026, 11, 12))
+        self.assertEqual(policies[0]['text'], briefing_text(item))
+
+    def test_collect_gov24_keeps_youth_services_and_replaces_only_its_own_rows(self):
+        listed = [{'서비스ID': '1', '서비스명': '청년 월세 지원', '지원대상': '무주택 청년', '서비스분야': '주거·자립', '상세조회URL': 'https://plus.gov.kr/1'},
+                  {'서비스ID': '2', '서비스명': '노인 돌봄', '지원대상': '65세 이상', '서비스분야': '보호·돌봄', '상세조회URL': 'https://plus.gov.kr/2'}]
+        details = [{'서비스ID': '1', '서비스명': '청년 월세 지원', '소관기관명': '서울특별시 강남구', '지원대상': '무주택 청년', '지원내용': '월 20만 원',
+                    '선정기준': '중위소득\r\n150% 이하', '법령': None, '수정일시': '2026-08-01'},
+                   {'서비스ID': '2', '서비스명': '노인 돌봄', '소관기관명': '보건복지부', '지원대상': '65세 이상', '지원내용': '돌봄', '수정일시': '2026-08-01'}]
+        class Body:
+            def __init__(self, rows): self.rows = rows
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self, *args): return json.dumps({'data': self.rows, 'totalCount': 2}).encode()
+        with tempfile.TemporaryDirectory() as folder, self.settings(BASE_DIR=Path(folder)), patch.dict('os.environ', {'GOV24_KEY': 'k'}), \
+                patch('server.management.commands.collect_gov24.urlopen', side_effect=[Body(listed), Body(details)]):
+            reviewed = Path(folder) / 'data' / 'reviewed'
+            reviewed.mkdir(parents=True)
+            old = [{'doc_id': 'other', 'gate': {'technical': 'hold', 'rights': 'pass'}, 'external_send_ok': True}, {'doc_id': 'gov24-old'}]
+            (reviewed / 'documents.jsonl').write_text('\n'.join(map(json.dumps, old)))
+            call_command('collect_gov24', stdout=StringIO())
+            rows = [json.loads(line) for line in (reviewed / 'documents.jsonl').read_text().splitlines()]
+            call_command('load_sources', stdout=StringIO())
+        self.assertEqual([row['doc_id'] for row in rows], ['other', 'gov24-1'])
+        source = Source.objects.get()
+        self.assertEqual((source.doc_id, source.issuer, str(source.published_on)), ('gov24-1', '서울특별시 강남구', '2026-08-01'))
+        self.assertEqual(source.pages, ['서비스명: 청년 월세 지원\n소관기관명: 서울특별시 강남구\n지원대상: 무주택 청년\n선정기준: 중위소득\n150% 이하\n지원내용: 월 20만 원'])
 
     def issues_result(self):
         return response({'summary': 's', 'items': [{**ITEMS['issues'], 'citation': CITATION}], 'excluded': []})
@@ -1600,8 +1741,7 @@ class LanguageTests(TestCase):
         proposal = pages[3].content.decode()
         self.assertIn('Caution: High', proposal)
         self.assertIn('Concentrated discretion', proposal)
-        self.assertIn('Server sources the agents used', proposal)
-        self.assertIn('The agents did not look up server sources in this review.', proposal)
+        self.assertNotIn('id="evidence"', proposal)  # Nothing cited, so no list at all.
 
     def test_english_progress_labels(self):
         self.client.get('/?lang=en')
@@ -1643,7 +1783,7 @@ class LanguageTests(TestCase):
 
     def test_english_error_messages(self):
         self.client.get('/?lang=en')
-        self.assertContains(self.client.post('/', {'text': ' '}), 'Enter between 1 and 100,000 characters')
+        self.assertContains(self.client.post('/', {'text': ' '}), 'The document needs 1 to 100,000 characters')
 
 
 def news_item(news_id, title, approved, body='<p>본문&nbsp;내용</p><br><p>둘째 문단</p>', ministry='고용노동부'):

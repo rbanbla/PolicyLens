@@ -51,7 +51,7 @@ class Command(BaseCommand):
         provider_hash = digest(run.provider)
         run.as_of = date.fromisoformat(doc['published_on'])
         if no_sources:
-            run.prompts.pop('sources')
+            run.prompts.pop('evidence')
         run.save()
         try:
             if reference:

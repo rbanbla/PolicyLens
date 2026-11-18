@@ -35,6 +35,11 @@ def plain(markup):
     return re.sub(r'\n\s*\n+', '\n\n', text).strip()
 
 
+def briefing_text(item):
+    # The latest list and collect_briefing build the same text, so a picked news item is recognised among the server sources.
+    return '\n\n'.join(filter(None, [plain(item.findtext(name)) for name in ('Title', 'SubTitle1', 'DataContents')]))
+
+
 def newest_youth_policies(k=3, today=None):
     if dummy_mode():
         return dummy.latest_policies()[:k]
@@ -51,7 +56,7 @@ def newest_youth_policies(k=3, today=None):
                 'id': item.findtext('NewsItemId'), 'title': title, 'category': category,
                 'hue': zlib.crc32(category.encode()) % 360,  # Same ministry, same color.
                 'approved': datetime.datetime.strptime(item.findtext('ApproveDate'), '%m/%d/%Y %H:%M:%S'),
-                'text': '\n\n'.join(filter(None, [title, plain(item.findtext('SubTitle1')), plain(item.findtext('DataContents'))])),
+                'text': briefing_text(item),
             }
         if len(found) >= k:
             break

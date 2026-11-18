@@ -45,6 +45,8 @@ class Source(models.Model):
     source_url = models.URLField(max_length=1000)
     published_on = models.DateField(null=True)
     pages = models.JSONField()
+    search_text = models.TextField(default='')  # compact() of title, issuer and pages, so a search runs in the database.
+    digest = models.CharField(max_length=64, default='')  # Hash of what was loaded, so a restart skips unchanged rows.
 
 
 class Persona(models.Model):

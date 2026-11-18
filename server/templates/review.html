@@ -133,7 +133,7 @@
 <span class="subtle">{% trans '단일 프롬프트 답변과 비교해 평가할 수 있어요.' %}</span>
 <a class="secondary" href="{% url 'compare' run.pk %}">{% trans '두 결과 비교하기' %}</a>
 </div>{% endif %}
-{% if phase == 'proposal' and complete %}{% include 'evidence.html' %}{% endif %}
+{% if phase == 'proposal' and complete and evidence %}{% include 'evidence.html' %}{% endif %}
 </div>
 </div>
 {% endif %}

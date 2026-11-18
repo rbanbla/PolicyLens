@@ -10,7 +10,7 @@ from .memory.context import all_issues, assigned_claim, history, issue_of, numbe
 from .tools.documents import align_citations, numbered_pages
 from .tools.personas import anonymized, match_personas
 from .tools.notes import TOOLS as NOTE_TOOLS, note_issue
-from .tools.sources import TOOLS, check_sources, new_research, run_tool
+from .tools.sources import related
 from .validation import validate_moderator, validate_phrases, validate_positions, validate_shape, validate_roles, validate_report
 from ..integrations import transport
 from ..models import IssueNote, ReviewRun, Source
@@ -53,35 +53,35 @@ def call_model(run, stage, payload, key, purpose='model', role=None):
             usage = response.get('usage') or {}
             entry.update(tokens=usage.get('total_tokens'),
                          input_tokens=usage.get('input_tokens', usage.get('prompt_tokens')),
-                         output_tokens=usage.get('output_tokens', usage.get('completion_tokens')))
+                         output_tokens=usage.get('output_tokens', usage.get('completion_tokens')),
+                         # How much of the input the model server answered from its prompt cache.
+                         cached_tokens=(usage.get('input_tokens_details') or usage.get('prompt_tokens_details') or {}).get('cached_tokens'))
             return response
         finally:
             elapsed = time.monotonic() - started
             entry.update(seconds=round(elapsed, 1), elapsed_ms=round(elapsed * 1000, 2))
             run.calls.append(entry)
 
-def agent_loop(run, stage, payload, key, tools, handle, search_first, role=None):
+def agent_loop(run, stage, payload, key, tools, handle, role=None):
     # The model picks what to call and when to stop; the server runs the tools and caps the rounds.
     conversation = [{'role': 'user', 'content': payload['input']}]
     for round_number in range(MAX_TOOL_ROUNDS):
-        choice = {'tool_choice': 'required'} if search_first and round_number == 0 else {}
-        response = call_model(run, stage, {**payload, 'input': conversation, 'tools': tools, **choice}, key, 'model' if round_number == 0 else 'tool_followup', role)
+        response = call_model(run, stage, {**payload, 'input': conversation, 'tools': tools}, key, 'model' if round_number == 0 else 'tool_followup', role)
         calls = [item for item in response.get('output', []) if item.get('type') == 'function_call']
         if not calls:
             return output_text(response)
         conversation += calls + [{'type': 'function_call_output', 'call_id': call['call_id'], 'output': handle(call)} for call in calls]
     return output_text(call_model(run, stage, {**payload, 'input': conversation, 'tools': tools, 'tool_choice': 'none'}, key, 'tool_followup', role))
 
-def generate(run, stage, data, schema, check, research=None, search_first=False, role=None, notes=None):
+def generate(run, stage, data, schema, check, evidence=False, role=None, notes=None):
     key = ready_key(run)
     body = json.dumps(data, ensure_ascii=False)
-    instructions = [run.prompts['common'], run.prompts[stage]] + ([run.prompts['references']] if stage not in ('analysis', 'moderator') else []) + ([run.prompts['sources']] if research else []) + ([run.prompts['lang_en']] if run.language == 'en' else [])
+    instructions = [run.prompts['common'], run.prompts[stage]] + ([run.prompts['references']] if stage not in ('analysis', 'moderator') else []) + ([run.prompts['evidence']] if evidence else []) + ([run.prompts['lang_en']] if run.language == 'en' else [])
     payload = {'model': run.model, 'store': False, 'instructions': '\n'.join(instructions), 'input': body, 'max_output_tokens': 6000, 'text': {'format': {'type': 'json_schema', 'name': 'review', 'strict': True, 'schema': schema}}}
-    # Role agents search the server sources; the moderator only has the note tool.
-    tools, handle = ((TOOLS, lambda call: run_tool(run.pages, research, call)) if research is not None else
-                     (NOTE_TOOLS, lambda call: note_issue(run.pages, notes, call)) if notes is not None else (None, None))
+    # Only the moderator has a tool, to note new issues; the server hands evidence to the others itself.
+    tools, handle = (NOTE_TOOLS, lambda call: note_issue(run.pages, notes, call)) if notes is not None else (None, None)
     for retry in (True, False):
-        text = agent_loop(run, stage, payload, key, tools, handle, search_first, role) if tools else output_text(call_model(run, stage, payload, key, 'model' if retry else 'repair', role))
+        text = agent_loop(run, stage, payload, key, tools, handle, role) if tools else output_text(call_model(run, stage, payload, key, 'model' if retry else 'repair', role))
         try:
             output = json.loads(text)
             validate_shape(output, schema)
@@ -92,8 +92,7 @@ def generate(run, stage, data, schema, check, research=None, search_first=False,
             if not retry:
                 raise
             # One repair round: the server's validation result goes back to the model as data.
-            found = {'server_sources': list(research['opened'].values())} if research else {}
-            payload = {**payload, 'input': json.dumps({**data, **found, 'rejected_output': text, 'validation_error': str(exc)}, ensure_ascii=False)}
+            payload = {**payload, 'input': json.dumps({**data, 'rejected_output': text, 'validation_error': str(exc)}, ensure_ascii=False)}
             tools = None
 
 def analyze(run):
@@ -106,7 +105,7 @@ def analyze(run):
 
 def uses_sources(run, stage):
     # A run keeps the prompts it started with, so older runs stay on the document alone.
-    return stage in SOURCE_STAGES and 'sources' in run.prompts and Source.objects.exists()
+    return stage in SOURCE_STAGES and 'evidence' in run.prompts and Source.objects.exists()
 
 def role_card(run, role):
     # The persona is a synthetic person who stands in for the role; the role itself still comes from the document.
@@ -125,8 +124,33 @@ def stage_input(run, stage, role, context, targets):
         data['noted_issues'] = noted(run)
     return data
 
-def research_fields(research):
-    return {'research': research['log']} if research else {}
+def for_model(evidence):
+    return [{'id': e['id'], 'kind': e['kind'], 'title': e['title'], 'issuer': e['issuer'], 'date': e['published_on'] or e['version'], 'excerpt': e['excerpt']} for e in evidence]
+
+def with_evidence(data, key, evidence):
+    # Evidence sits right after the document, so every turn on one issue opens with the same text and the model server can cache it.
+    return {'pages': data['pages'], key: for_model(evidence), **data}
+
+def issue_evidence(run, issue):
+    # Looked up once, when the issue is first debated; every later statement on it reads the list saved with that first one.
+    debated = [step for step in run.steps if step['stage'] == 'debate']
+    saved = next((step['evidence'] for step in debated if 'evidence' in step and issue_of(step) == issue['id']), None)
+    if saved is not None:
+        return saved, None
+    terms = issue.get('search_terms') or f"{issue['issue']} {issue['reason']}".split()  # Added notes have no search terms of their own.
+    started = time.monotonic()
+    found = related(run.pages, terms, run.as_of, 1 + sum(len(step.get('evidence', [])) for step in debated))
+    return found, {'terms': terms, 'found': len(found), 'elapsed_ms': round((time.monotonic() - started) * 1000, 2)}
+
+def cited_evidence(run):
+    # The final step reads only what the debate cited, each page once though several issues found it, which keeps its input short.
+    known = {e['id']: e for step in run.steps if step['stage'] == 'debate' for e in step.get('evidence', [])}
+    cited = [known[ref['id']] for step in run.steps if step['stage'] == 'debate' for item in step['result']['items']
+             for ref in item.get('evidence', []) if ref['id'] in known]
+    pages = {}
+    for e in cited:
+        pages.setdefault((e['source_id'], e['page']), e)
+    return list(pages.values())
 
 def save_step(run, step):
     run.steps = numbered_steps(run.steps + [step])
@@ -140,19 +164,20 @@ def advance(run):
     context = history(run, stage)
     targets = reference_ids(context, stage, None)
     data = stage_input(run, stage, None, context, targets)
-    research = new_research(run.as_of) if uses_sources(run, stage) else None
+    evidence = uses_sources(run, stage)
+    cited = cited_evidence(run) if evidence else []
+    if evidence:
+        data = with_evidence(data, 'evidence', cited)
     def check(output):
         validate_report(run.pages, output, stage, targets)
         if stage == 'issues':
             validate_positions(output, role_count(run))
         if stage == 'final':
             validate_phrases(output)
-        check_sources(output, research['opened'] if research else {})
-    # With the document already in hand the model skips optional lookups, so the final step must search first.
     others = [role['name'] for index, role in enumerate(run.analysis['roles']) if index != run.selected_role]
-    result = generate(run, stage, data, report(stage, targets, others), check, research, stage == 'final')
+    result = generate(run, stage, data, report(stage, targets, others, [e['id'] for e in cited]), check, evidence)
     result['items'].sort(key=lambda item: PRIORITY_ORDER.index(item['priority']))
-    save_step(run, {'stage': stage, 'role': None, 'result': result, **research_fields(research)})
+    save_step(run, {'stage': stage, 'role': None, 'result': result, **({'evidence': cited} if evidence else {})})
 
 def noted(run):
     return [{'issue': note.issue, 'reason': note.reason, 'citation': {'page': note.page, 'quote': note.quote}, 'added': note.added_at is not None}
@@ -203,17 +228,17 @@ def debate(run):
     data['assigned_claims'] = [assigned_claim(context, turn['issue_id'], role)]
     data['moderator_question'] = turn['question']
     required = [target for target in data['assigned_claims'][0].values() if target]
-    research = new_research(run.as_of) if uses_sources(run, 'debate') else None
+    evidence = uses_sources(run, 'debate')
+    found, search = issue_evidence(run, issue) if evidence else ([], None)
+    if evidence:
+        data = with_evidence(data, 'issue_evidence', found)
     def check(output):
         # The server assigned the issue and the claims to answer, so it links any the model left out instead of failing the turn.
         for item in output['items']:
             item['target_ids'] = list(dict.fromkeys(required + item['target_ids']))
         validate_report(run.pages, output, 'debate', targets)
-        check_sources(output, research['opened'] if research else {})
-    # A role's first statement must search first; later ones search only when they need to.
-    search_first = not any(step['stage'] == 'debate' and step['role'] == role for step in run.steps)
-    result = generate(run, 'debate', data, report('debate', targets), check, research, search_first, role)
-    save_step(run, {'stage': 'debate', 'role': role, 'result': result, 'moderator': decision, **research_fields(research)})
+    result = generate(run, 'debate', data, report('debate', targets, evidence_ids=[e['id'] for e in found]), check, evidence, role)
+    save_step(run, {'stage': 'debate', 'role': role, 'result': result, 'moderator': decision, **({'evidence': found, 'search': search} if search else {})})
     save_notes(run, notes, len(run.steps))
 
 def skip_issue(run):

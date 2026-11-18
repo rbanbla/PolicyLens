@@ -9,8 +9,7 @@ def enum(*values):
     return {'type': 'string', 'enum': list(values)}
 TEXT = {'type': 'string'}
 CITATION = obj({'page': {'type': 'integer'}, 'quote': TEXT})
-SOURCE = obj({'source_id': TEXT, 'page': {'type': 'integer'}, 'quote': TEXT, 'finding': TEXT})
-SOURCE_STAGES = ('debate', 'final')
+SOURCE_STAGES = ('debate', 'final')  # The stages that receive server evidence.
 # Stored and validated in Korean; the screen translates them (gettext_noop only tells makemessages to collect them).
 SIGNAL = enum(gettext_noop('이해 충돌'), gettext_noop('모호성'), gettext_noop('재량 집중'), gettext_noop('경계·배제'), gettext_noop('부담 전가'), gettext_noop('누락'))
 PRIORITY_ORDER = (gettext_noop('높음'), gettext_noop('중간'), gettext_noop('낮음'))
@@ -24,7 +23,9 @@ ANALYSIS = obj({
 })
 ITEM_FIELDS = {
     # low_relevance: role indices this clause barely touches; they get no turn on the issue.
-    'issues': {'issue': TEXT, 'signal': SIGNAL, 'priority': PRIORITY, 'reason': TEXT, 'contested': TEXT, 'question': TEXT, 'low_relevance': array({'type': 'integer'})},
+    # search_terms: words for the server to find policy documents on this issue with.
+    'issues': {'issue': TEXT, 'signal': SIGNAL, 'priority': PRIORITY, 'reason': TEXT, 'contested': TEXT, 'question': TEXT, 'low_relevance': array({'type': 'integer'}),
+               'search_terms': array(TEXT)},
     # stake: the speaker's own goal or red_line this statement defends.
     'debate': {'issue': TEXT, 'claim_summary': TEXT, 'response': enum(gettext_noop('수용'), gettext_noop('제한'), gettext_noop('반박')), 'stake': TEXT, 'reason': TEXT, 'request': TEXT, 'condition': TEXT},
     'final': {'issue': TEXT, 'signal': SIGNAL, 'priority': PRIORITY, 'reason': TEXT, 'impact': TEXT,
@@ -38,7 +39,7 @@ BASELINE_ITEMS = obj({'items': array(obj({'issue': TEXT, 'reason': TEXT, 'page':
                                           'uncertainty': TEXT}))})
 
 
-def report(stage, targets, others=()):
+def report(stage, targets, others=(), evidence_ids=()):
     fields = {**ITEM_FIELDS[stage], 'citation': CITATION}
     if stage == 'final':
         fields['other_role'] = enum(*others)  # Another role's name, never the user's own.
@@ -46,8 +47,8 @@ def report(stage, targets, others=()):
         fields['positions'] = array(obj({'role': {'type': 'integer'}, 'stance': TEXT}))  # Each role's one-line opening position.
     else:
         fields['target_ids'] = array(enum(*targets) if targets else TEXT)
-    if stage in SOURCE_STAGES:
-        fields['sources'] = array(SOURCE)
+    if evidence_ids:  # Cited by the number the server gave; the server keeps the passage itself.
+        fields['evidence'] = array(obj({'id': enum(*evidence_ids), 'finding': TEXT}))
     top = {'summary': TEXT, 'items': array(obj(fields))}
     if stage == 'issues':
         top['excluded'] = array(TEXT)

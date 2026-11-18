@@ -1,7 +1,6 @@
 from pathlib import Path
 from django.core.cache import cache
 from django.db import transaction, OperationalError
-from django.db.models import Count
 from django.http import JsonResponse
 from django.template.loader import render_to_string
 from django.urls import reverse
@@ -9,7 +8,7 @@ from django.utils import translation
 from django.utils.translation import gettext as _, gettext_noop
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST, require_GET
-from .models import ReviewRun, Source
+from .models import ReviewRun
 from .agents.runner import add_note, analyze, advance, baseline, create_run, skip_issue
 from .agents.planning import ORDER, next_phase, role_count
 from .agents.progress import progress, baseline_text, current_issue, display_steps, evidence, is_complete, issue_cards, issue_notes, new_issues, pipeline_text
@@ -101,7 +100,7 @@ def review_page(request, run, error='', status=200):
         'phase': page,
         'phase_done': page == 'summary' or ORDER.index(page) < reached, 'phase_ready': page == 'summary' or ORDER.index(page) <= reached,
         'display_steps': steps, 'issues': issue_cards(run, steps), 'current': current_issue(run), 'new_issues': new_issues(steps), 'notes': issue_notes(run),
-        'evidence': evidence(run), 'corpus': dict(Source.objects.values_list('kind').annotate(Count('pk'))),
+        'evidence': evidence(run),
         'form_error': error, 'run': run, 'complete': is_complete(run),
         'starting': request.GET.get('start') == '1',  # Just picked a role: the issue step starts at once, so its wait screen shows from the first paint.
         'selected': run.analysis['roles'][run.selected_role]['name'] if run.selected_role is not None else '',

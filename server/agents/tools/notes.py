@@ -1,7 +1,12 @@
 import json
 from ..validation import check_text
 from .documents import align_citations, check_quote, clean
-from .sources import tool
+
+
+def tool(name, description, properties):
+    return {'type': 'function', 'name': name, 'description': description, 'strict': True,
+            'parameters': {'type': 'object', 'properties': properties, 'required': list(properties), 'additionalProperties': False}}
+
 
 TOOLS = [
     tool('note_issue', '토론 중 원래 쟁점에 없던 조항이 새로 부딪히면 쟁점 메모에 남긴다. 메모한 쟁점은 사용자가 고를 때만 원래 쟁점 뒤에 토론한다.',

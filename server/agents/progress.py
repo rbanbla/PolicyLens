@@ -77,7 +77,7 @@ def display_steps(run):
     steps = numbered_steps(run.steps)
     issues = numbered_issues(steps + added_issues(run))
     notes = issue_notes(run)
-    opened, previous = set(), None
+    opened, previous, known = set(), None, known_evidence(steps)
     for index, step in enumerate(steps):
         step['notes'] = [note for note in notes if note['step'] == index + 1]
         role, stage = step['role'], step['stage']
@@ -92,6 +92,7 @@ def display_steps(run):
         previous = issue or previous
         for item in step['result']['items']:
             item['references'] = [reference(run, steps, target) for target in item.get('target_ids', [])]
+            item['sources'] = resolved(item, known)
     return steps
 
 
@@ -123,27 +124,25 @@ def progress(run):
 DOCUMENT = ('source_id', 'kind', 'title', 'issuer', 'version', 'source_url')
 
 
-def evidence(run):
-    # Page 5: the server sources the agents looked at, by document, cited ones first. Built from the run's own snapshots.
-    searches, documents = [], {}
+def known_evidence(steps):
+    return {e['id']: e for step in steps for e in step.get('evidence', [])}
 
-    def document(source):
-        return documents.setdefault(source['source_id'], {**{key: source.get(key, '') for key in DOCUMENT}, 'pages': set(), 'cited': []})
+
+def resolved(item, known):
+    # A cited evidence number drawn the way older runs stored their copied sources, so one template shows both.
+    return item.get('sources') or [{**known[ref['id']], 'quote': known[ref['id']]['excerpt'], 'finding': ref['finding']}
+                                   for ref in item.get('evidence', []) if ref['id'] in known]
+
+
+def evidence(run):
+    # Page 5: only the documents the agents cited, in the order first cited, each with who cited it and what they found.
+    documents, known = {}, known_evidence(run.steps)
     for step in run.steps:
         label = step_label(run, step['stage'], step['role'])
-        for entry in step.get('research', []):
-            searches.append({'label': label, **entry})
-            for hit in entry.get('results', []):
-                document(hit)['pages'].add(hit['page'])
         for item in step['result']['items']:
-            for source in item.get('sources', []):
-                document(source)['cited'].append({'label': label, **source})
-    ordered = sorted(documents.values(), key=lambda doc: not doc['cited'])  # Stable, so each group keeps the order it was met in.
-    for doc in ordered:
-        doc['pages'] = sorted(doc['pages'])
-    # Runs from before the tool log kept its results show only what they cited.
-    return {'searches': searches, 'documents': ordered, 'cited': sum(1 for doc in ordered if doc['cited']),
-            'complete': all('results' in entry for entry in searches)}
+            for source in resolved(item, known):
+                documents.setdefault(source['source_id'], {**{key: source.get(key, '') for key in DOCUMENT}, 'cites': []})['cites'].append({'label': label, **source})
+    return list(documents.values())
 
 
 def plain_text(text):

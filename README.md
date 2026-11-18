@@ -25,17 +25,17 @@ VibeHub GitLab 저장소의 main에 push하면 CI가 루트의 `Dockerfile`로 �
    - 일반: `DJANGO_ALLOWED_HOSTS=<app-id>.ai.hy.miwork.ai`, `POLICYLENS_API_MODE=chat_completions`, `POLICYLENS_SUMMARY_MODEL=<VibeHub에 등록된 모델명>`
 5. 저장소 루트의 `.gitlab-ci.yml`은 VibeHub가 `policylens` 앱에 맞춰 만든 파일이다. 앱 전용 Webhook 주소가 들어 있으므로 앱 ID가 다르면 앱 설정의 "자동 배포가 되지 않아요"에 있는 파일로 바꾼다. 앱에 연결하는 저장소는 VibeHub GitLab(`https://git.vh.miwork.ai`)에 있어야 한다.
 
-서버 자료는 검수를 통과한 파일만 저장소에 들어 있다(`data/reviewed/documents.jsonl`, `data/reviewed/opinions.jsonl`, 통과한 문서의 `data/processed/<doc_id>/pages.json`). `data/`는 .gitignore 대상이므로 새로 통과한 문서는 `git add -f`로 추가하고, 검수에서 빠진 문서는 `git rm --cached`로 뺀다.
+서버 자료는 검수를 통과한 파일만 저장소에 들어 있다(`data/reviewed/documents.jsonl`, `data/reviewed/opinions.jsonl`, 통과한 문서의 `data/processed/<doc_id>/pages.json`, 정책브리핑 정책뉴스 `data/reviewed/briefing.jsonl.gz`). `data/`는 .gitignore 대상이므로 새로 통과한 문서는 `git add -f`로 추가하고, 검수에서 빠진 문서는 `git rm --cached`로 뺀다.
 
 한 단계의 모델 호출이 1분을 넘을 수 있다. VibeHub 프록시가 먼저 응답을 끊으면 화면에 오류가 보이지만 서버는 그 단계를 끝까지 진행해 저장하므로 재시작 버튼으로 이어간다.
 
 ## 사용 흐름
 
-화면은 문서 넣기 → 핵심 요약·입장 선택 → 입장 나누기 → 쟁점 토론 → 주의 조항의 다섯 페이지다. 역할 수 N은 문서마다 2~3명이며 모델 호출은 분석 1회와 검토 `2N + 2`회로, 3명이면 9회, 2명이면 7회다. 서버 자료를 쓰면 역할과 최종 단계에 검색 호출이 더해져 3명 기준 13~16회가 된다. 실제 API 호출은 비용이 발생한다.
+화면은 문서 넣기 → 핵심 요약·입장 선택 → 입장 나누기 → 쟁점 토론 → 주의 조항의 다섯 페이지다. 역할 수 N은 문서마다 2~3명이며 모델 호출은 분석 1회와 검토 `2N + 2`회로, 3명이면 9회, 2명이면 7회다. 서버 자료는 서버가 쟁점마다 직접 찾아 넣으므로 호출 수를 늘리지 않는다. 실제 API 호출은 비용이 발생한다.
 
 입장을 선택하면 3페이지의 독립 입장과 쟁점 정리가 자동 진행된다. 페이지를 넘기는 버튼을 누르면 4페이지의 쟁점 토론, 5페이지의 주의 조항 정리가 이어진다. 오류가 나면 멈추고 재시작 버튼으로 저장된 단계부터 이어간다. 세션 소유자만 검토에 접근한다.
 
-5페이지는 수정 문구가 아니라 내 입장의 주의 조항, 확인할 것, 담당 기관에 물어볼 질문, 불확실한 부분을 보여준다. 아래의 **에이전트가 참고한 서버 자료**는 단계마다 조회한 서버 자료를 문서별로 묶어, 근거로 쓴 문서(누가 몇 쪽에서 무엇을 확인했는지)와 찾아봤지만 쓰지 않은 문서를 나눠 보여준다. 추가 호출은 없다.
+5페이지는 수정 문구가 아니라 내 입장의 주의 조항, 확인할 것, 담당 기관에 물어볼 질문, 불확실한 부분을 보여준다. 아래의 **에이전트가 참고한 서버 자료**는 토론과 최종 정리에서 근거로 쓴 문서만 문서별로 보여준다(누가 무엇을 확인했는지와 발췌). 근거로 쓴 문서가 없으면 표시하지 않는다. 추가 호출은 없다.
 
 ## 비교 평가
 
@@ -45,7 +45,7 @@ VibeHub GitLab 저장소의 main에 push하면 CI가 루트의 `Dockerfile`로 �
 
 ## 서버 자료
 
-역할 에이전트, 토론, 최종 정리는 입력 문서 밖의 공개 자료를 서버에서 찾아 근거로 쓴다. `data/reviewed/documents.jsonl`과 `data/processed/`를 준비한 뒤 `.venv/bin/python manage.py load_sources`로 적재한다. 검수를 통과한 문서만 올라가고, 적재된 자료가 없으면 문서만 읽는다.
+토론과 최종 정리는 서버가 쟁점마다 찾아 준 입력 문서 밖의 공개 자료를 근거로 쓴다. `data/reviewed/documents.jsonl`과 `data/processed/`를 준비한 뒤 `.venv/bin/python manage.py load_sources`로 적재한다. 보조금24의 청년 서비스는 `.env`에 `GOV24_KEY`를 넣고 `.venv/bin/python manage.py collect_gov24`로 받은 뒤 같은 명령으로 적재한다. 검수를 통과한 문서만 올라가고, 적재된 자료가 없으면 문서만 읽는다. 정책브리핑 정책뉴스는 `.venv/bin/python manage.py collect_briefing`(기본 2년, `NEWEST_POLICY_KEY` 사용)으로 받고, 본문 길이와 공공누리 유형으로 기술·권리 관문을 자동 판정한다. 검색은 쟁점 정리 단계가 낸 검색어 가운데 전체 자료의 5% 이하에만 나오는 낱말이 맞는 자료를 찾는다. 낱말 일치라서 그 주제의 자료가 없으면 관련 없는 자료가 후보에 섞일 수 있고, 에이전트가 인용하지 않은 자료는 화면에 보이지 않는다.
 
 ## 평가
 
