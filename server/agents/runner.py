@@ -8,14 +8,17 @@ from .schemas import ANALYSIS, BASELINE_ITEMS, PRIORITY_ORDER, SOURCE_STAGES, mo
 from .planning import MIN_BEFORE_SKIP, last_speaker, next_stage, role_count
 from .memory.context import all_issues, assigned_claim, history, issue_of, numbered_steps, opener, pending_issue, reference_ids, spoken_roles
 from .tools.documents import align_citations, numbered_pages
+from .tools import embedding
 from .tools.personas import anonymized, match_personas
 from .tools.notes import TOOLS as NOTE_TOOLS, note_issue
 from .tools.sources import related
-from .validation import validate_moderator, validate_phrases, validate_positions, validate_shape, validate_roles, validate_report
+from .validation import align_phrases, validate_moderator, validate_positions, validate_shape, validate_roles, validate_report
 from ..integrations import transport
 from ..models import IssueNote, ReviewRun, Source
 
 MAX_TOOL_ROUNDS = 3
+# 2026-11-30 trial: low cut a statement from 5.7s to 3.7s and statements still answered each other; the moderator lost track below the default.
+REASONING = {'debate': 'low'}
 
 def create_run(owner, title, pages, language='ko'):
     _, model = transport.configuration()
@@ -43,6 +46,8 @@ def call_model(run, stage, payload, key, purpose='model', role=None):
     for attempt in (1, 2):
         started = time.monotonic()
         entry = {'stage': stage, 'step_index': index, 'role': role, 'purpose': purpose, 'attempt': attempt}
+        if purpose == 'repair':  # Why the first answer was rejected, so repairs can be counted by cause.
+            entry['reason'] = json.loads(payload['input']).get('validation_error', '')[:200]
         try:
             response = transport.call(payload, key)
         except Exception as exc:
@@ -78,6 +83,8 @@ def generate(run, stage, data, schema, check, evidence=False, role=None, notes=N
     body = json.dumps(data, ensure_ascii=False)
     instructions = [run.prompts['common'], run.prompts[stage]] + ([run.prompts['references']] if stage not in ('analysis', 'moderator') else []) + ([run.prompts['evidence']] if evidence else []) + ([run.prompts['lang_en']] if run.language == 'en' else [])
     payload = {'model': run.model, 'store': False, 'instructions': '\n'.join(instructions), 'input': body, 'max_output_tokens': 6000, 'text': {'format': {'type': 'json_schema', 'name': 'review', 'strict': True, 'schema': schema}}}
+    if stage in REASONING:
+        payload['reasoning'] = {'effort': REASONING[stage]}
     # Only the moderator has a tool, to note new issues; the server hands evidence to the others itself.
     tools, handle = (NOTE_TOOLS, lambda call: note_issue(run.pages, notes, call)) if notes is not None else (None, None)
     for retry in (True, False):
@@ -137,10 +144,13 @@ def issue_evidence(run, issue):
     saved = next((step['evidence'] for step in debated if 'evidence' in step and issue_of(step) == issue['id']), None)
     if saved is not None:
         return saved, None
-    terms = issue.get('search_terms') or f"{issue['issue']} {issue['reason']}".split()  # Added notes have no search terms of their own.
+    terms = issue.get('search_terms', [])  # A note from before the note tool asked for terms has none, and gets no evidence.
     started = time.monotonic()
-    found = related(run.pages, terms, run.as_of, 1 + sum(len(step.get('evidence', [])) for step in debated))
-    return found, {'terms': terms, 'found': len(found), 'elapsed_ms': round((time.monotonic() - started) * 1000, 2)}
+    mode = 'vector' if embedding.enabled() and embedding.loaded() else 'lexical'  # The same test related() makes.
+    # The clause's own words find sources on the same programme better than the issue sentence alone.
+    query = f"{issue['issue']} {issue.get('citation', {}).get('quote', '')}".strip()
+    found = related(run.pages, terms, run.as_of, 1 + sum(len(step.get('evidence', [])) for step in debated), issue=query)
+    return found, {'terms': terms, 'found': len(found), 'elapsed_ms': round((time.monotonic() - started) * 1000, 2), 'mode': mode}
 
 def cited_evidence(run):
     # The final step reads only what the debate cited, each page once though several issues found it, which keeps its input short.
@@ -173,7 +183,7 @@ def advance(run):
         if stage == 'issues':
             validate_positions(output, role_count(run))
         if stage == 'final':
-            validate_phrases(output)
+            align_phrases(output)
     others = [role['name'] for index, role in enumerate(run.analysis['roles']) if index != run.selected_role]
     result = generate(run, stage, data, report(stage, targets, others, [e['id'] for e in cited]), check, evidence)
     result['items'].sort(key=lambda item: PRIORITY_ORDER.index(item['priority']))
@@ -185,7 +195,7 @@ def noted(run):
 
 def save_notes(run, notes, number):
     IssueNote.objects.bulk_create([IssueNote(run=run, step=number, during=note['during'], issue=note['issue'], reason=note['reason'],
-                                             page=note['citation']['page'], quote=note['citation']['quote']) for note in notes])
+                                             page=note['citation']['page'], quote=note['citation']['quote'], search_terms=note['search_terms']) for note in notes])
 
 def moderate(run, context, issue, notes):
     count = role_count(run)

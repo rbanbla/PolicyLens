@@ -1,6 +1,7 @@
 import datetime
 import gzip
 import json
+import numpy
 import re
 import tempfile
 import xml.etree.ElementTree as ET
@@ -12,17 +13,24 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.conf import settings
 from django.core.cache import cache
 from django.core.management import call_command
+from unittest import skipUnless
+from django.db import connection
 from django.test import SimpleTestCase, TestCase, Client
-from .models import Persona, ReviewRun, Source
+from .models import Chunk, Persona, ReviewRun, Source
+from .management.commands.load_sources import PROBE, saved_vectors
+from .management.commands.eval_retrieval import hit_at_5, recall_at_5
 from .agents.memory.context import assigned_claim
 from .agents.planning import next_phase, next_stage
 from .agents.progress import evidence, pipeline_text, plain_text
 from .agents.schemas import BASELINE_ITEMS, report
 from .agents.runner import MAX_TOOL_ROUNDS
 from .agents.tools.documents import align_citations, check_quote
+from . import background
+from .agents.tools import embedding
+from .agents.tools.chunks import CHUNK_CHARS, fill_missing, replace_chunks, split, youth_related
 from .agents.tools.personas import match_persona
 from .agents.tools.sources import compact, related
-from .agents.validation import validate_moderator, validate_report
+from .agents.validation import align_phrases, validate_moderator, validate_report
 from .integrations import transport
 from .integrations.policy_suggest import briefing_text, newest_youth_policies
 
@@ -138,6 +146,60 @@ def persona(uuid, age, occupation, **extra):
               'marital_status': '미혼', 'family_type': '1인 가구', 'housing_type': '다세대주택', 'education_level': '4년제 대학교',
               'district': '서울-관악구', 'province': '서울', **extra}
     return Persona.objects.create(uuid=uuid, age=age, occupation=occupation, **fields)
+
+
+class EmbeddingTests(SimpleTestCase):
+    def test_encode_is_normalized_and_semantic(self):
+        vectors = embedding.encode(['청년 월세 지원 자격', '월세를 지원받는 청년의 조건', '농업기계 임대 사업 안내', '청년 월세 지원 자격'])
+        self.assertEqual(vectors.shape, (4, 768))
+        self.assertTrue(numpy.allclose(numpy.linalg.norm(vectors, axis=1), 1, atol=1e-4))
+        self.assertTrue(numpy.allclose(vectors[0], vectors[3], atol=1e-5))
+        self.assertGreater(vectors[0] @ vectors[1], vectors[0] @ vectors[2] + 0.1)
+
+
+class ChunkTests(SimpleTestCase):
+    def test_split_numbers_pages_and_caps_length(self):
+        pages = ['짧다', '가' * 60 + '\n\n' + '나' * (CHUNK_CHARS + 50)]
+        parts = split(pages)
+        self.assertEqual({page for page, _ in parts}, {2})
+        self.assertTrue(all(len(text) <= CHUNK_CHARS for _, text in parts))
+        self.assertEqual(''.join(text for _, text in parts).replace('\n', ''), '가' * 60 + '나' * (CHUNK_CHARS + 50))
+
+    def test_split_packs_short_paragraphs_together(self):
+        self.assertEqual(split(['첫 문단 ' * 6 + '\n\n' + '둘째 문단 ' * 6]), [(1, '첫 문단 ' * 6 + '\n\n' + '둘째 문단 ' * 6)])
+
+    def test_youth_related_news(self):
+        self.assertTrue(youth_related('청년 월세 지원 확대', ['본문']))
+        self.assertFalse(youth_related('단감 수출 증가', ['농가 소득이 늘었다']))
+
+
+class RetrievalEvalTests(SimpleTestCase):
+    def test_hit_at_5(self):
+        self.assertEqual((hit_at_5(['a', 'b'], ['b']), hit_at_5(['a'], ['c']), hit_at_5([], ['c'])), (1, 0, 0))
+
+    def test_recall_at_5(self):
+        self.assertEqual(recall_at_5(['a', 'b', 'x'], ['a', 'b', 'c', 'd']), 0.5)
+
+
+class PhraseTests(SimpleTestCase):
+    def check(self, phrase):
+        result = {'items': [{'phrase': phrase, 'citation': {'quote': '임차인은 월세를 지원받는다.'}}]}
+        align_phrases(result)
+        return result['items'][0]['phrase']
+
+    def test_quoted_phrase_is_kept_as_written(self):
+        self.assertEqual(self.check('월세를  지원받는다'), '월세를  지원받는다')
+
+    def test_phrase_sharing_nothing_with_the_quote_is_dropped(self):
+        self.assertEqual(self.check('노동시장 취약계층'), '')
+
+    def test_phrase_sharing_only_a_fragment_is_dropped(self):
+        # Three shared characters out of a seven-character phrase would show a meaningless scrap as the disputed words.
+        self.assertEqual(self.check('임차인이 받는 돈'), '')
+
+    def test_background_logs_reach_the_container_log(self):
+        import logging
+        self.assertTrue(logging.getLogger('server.background').isEnabledFor(logging.INFO))
 
 
 class PlanTests(SimpleTestCase):
@@ -400,7 +462,7 @@ class ReviewFlowTests(TestCase):
         self.run_steps(run, 2)
         def call(arguments, number):
             return {'status': 'completed', 'output': [{'type': 'function_call', 'call_id': f'c{number}', 'name': 'note_issue', 'arguments': json.dumps(arguments)}]}
-        note = {'issue': '새로 부딪힌 조항', 'reason': '임대인 협조 의무와 부딪혀요', 'page': 1, 'quote': '임대인은 임대차 신고에 협조한다.'}
+        note = {'issue': '새로 부딪힌 조항', 'reason': '임대인 협조 의무와 부딪혀요', 'page': 1, 'quote': '임대인은 임대차 신고에 협조한다.', 'search_terms': ['임대차 신고']}
         seen, payloads = [], []
         def reply(payload, key):
             payloads.append(payload)
@@ -436,7 +498,7 @@ class ReviewFlowTests(TestCase):
         self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
         headers = {'HTTP_ACCEPT': 'application/json'}
         self.run_steps(run, 2)
-        note = {'issue': '새로 부딪힌 조항', 'reason': '임대인 협조 의무와 부딪혀요', 'page': 1, 'quote': '임대인은 임대차 신고에 협조한다.'}
+        note = {'issue': '새로 부딪힌 조항', 'reason': '임대인 협조 의무와 부딪혀요', 'page': 1, 'quote': '임대인은 임대차 신고에 협조한다.', 'search_terms': ['임대차 신고']}
         payloads, moderated = [], []
         def reply(payload, key):
             payloads.append(payload)
@@ -447,6 +509,7 @@ class ReviewFlowTests(TestCase):
         self.run_steps(run, 1, reply)
         run.refresh_from_db()
         saved = run.notes.get()
+        self.assertEqual(saved.search_terms, ['임대차 신고'])  # Kept for the evidence search if the user adds the note.
         url = f'/reviews/{run.pk}/notes/{saved.pk}/debate/'
         self.assertIn(f'data-add-note="{url}"', self.client.get(f'/reviews/{run.pk}/status/', **headers).json()['new_issues_html'])
         self.assertEqual(self.client.post(url, {'cursor': '2'}, **headers).status_code, 409)  # Stale cursor.
@@ -473,8 +536,9 @@ class ReviewFlowTests(TestCase):
     def test_a_clause_already_noted_is_not_noted_again(self):
         from .agents.tools.notes import note_issue
         notes = []
-        arguments = lambda quote: {'type': 'function_call', 'name': 'note_issue', 'arguments': json.dumps({'issue': '쟁점', 'reason': '이유', 'page': 1, 'quote': quote})}
+        arguments = lambda quote: {'type': 'function_call', 'name': 'note_issue', 'arguments': json.dumps({'issue': '쟁점', 'reason': '이유', 'page': 1, 'quote': quote, 'search_terms': [' 임대차 신고 ', '']})}
         self.assertEqual(json.loads(note_issue([TEXT], notes, arguments('임대인은 임대차 신고에 협조한다.'))), {'saved': True})
+        self.assertEqual(notes[0]['search_terms'], ['임대차 신고'])
         self.assertIn('이미', json.loads(note_issue([TEXT], notes, arguments('임대인은  임대차 신고에 협조한다.')))['error'])
         self.assertIn('error', json.loads(note_issue([TEXT], notes, {'name': 'note_issue', 'arguments': '{}'})))
         self.assertEqual(len(notes), 1)
@@ -668,6 +732,8 @@ class ReviewFlowTests(TestCase):
         repair = data_of(model.call_args_list[1].args[0])
         self.assertIn('일치하지 않습니다', repair['validation_error'])
         self.assertIn('문서에 없는 인용', json.loads(repair['rejected_output'])['items'][0]['citation']['quote'])
+        # The repair call keeps why it was needed, so repairs can be counted by cause later.
+        self.assertIn('일치하지 않습니다', next(call for call in run.calls if call['purpose'] == 'repair')['reason'])
         with patch('server.integrations.transport.call', return_value=response(wrong)) as model:
             self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '1'})
             self.assertEqual(model.call_count, 2)
@@ -1157,16 +1223,36 @@ class ReviewFlowTests(TestCase):
         self.assertLess(text.index('갈리는 표현: "월세를 지원받는다"'), text.index('내 해석: '))
         self.assertLess(text.index('내 해석: '), text.index('지자체의 해석: '))
 
-    def test_disputed_phrase_must_come_from_the_quoted_clause(self):
+    def test_disputed_phrase_is_cut_back_to_the_quoted_clause(self):
         run = self.create_run()
         self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
         self.run_steps(run, 6)
-        result = lambda phrase: response({'summary': 's', 'items': [{**ITEMS['final'], 'phrase': phrase, 'citation': CITATION, 'target_ids': ['s2-i1']}]})
-        with patch('server.integrations.transport.call', side_effect=[result('노동시장 취약계층'), result('월세를  지원받는다')]) as model:
+        result = response({'summary': 's', 'items': [{**ITEMS['final'], 'phrase': '월세를 꼭 지원받는다', 'citation': CITATION, 'target_ids': ['s2-i1']}]})
+        with patch('server.integrations.transport.call', return_value=result) as model:
             self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '6'})
         run.refresh_from_db()
-        self.assertEqual(run.error, '')
-        self.assertIn('phrase', data_of(model.call_args_list[1].args[0])['validation_error'])
+        self.assertEqual((run.error, model.call_count), ('', 1))  # The server fixes the phrase; no repair round.
+        self.assertEqual(run.steps[-1]['result']['items'][0]['phrase'], '지원받는다')
+
+    def test_only_debate_statements_reason_at_low_effort(self):
+        payloads = []
+        run = self.create_run()
+        self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
+        self.run_to_end(run, reply=lambda payload, key: payloads.append(payload) or report_response(payload, key))
+        debate = [p for p in payloads if run.prompts['debate'] in p['instructions']]
+        self.assertTrue(debate)
+        self.assertTrue(all(p['reasoning'] == {'effort': 'low'} for p in debate))
+        self.assertFalse(any('reasoning' in p for p in payloads if p not in debate))
+
+    def test_chat_mode_sends_the_reasoning_effort(self):
+        class Body:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self, *args): return b'{"choices": [{"finish_reason": "stop", "message": {"content": "ok"}}]}'
+        with patch('server.integrations.transport.provider', return_value=('https://x', 'chat_completions')), \
+                patch('server.integrations.transport.urlopen', return_value=Body()) as opened:
+            transport.call({'model': 'm', 'instructions': 'i', 'input': 'x', 'max_output_tokens': 1, 'reasoning': {'effort': 'low'}}, 'k')
+        self.assertEqual(json.loads(opened.call_args.args[0].data)['reasoning_effort'], 'low')
 
     def test_nul_in_document_text_is_dropped_before_saving(self):
         with patch('server.integrations.transport.call', side_effect=report_response):
@@ -1218,6 +1304,113 @@ class ReviewFlowTests(TestCase):
     def add_source(self, doc_id='seoul-rent', kind='policy', pages=('국토부 청년월세 수 혜 자 는 중복 지원을 받을 수 없다.',), title='국토부 청년월세 공고', published_on=None):
         return Source.objects.create(doc_id=doc_id, kind=kind, title=title, issuer='국토교통부', version='2026년 1회차', published_on=published_on,
                                      source_url='https://example.go.kr/1', pages=list(pages), search_text=compact(' '.join([title, '국토교통부', *pages])))
+
+    def test_replace_chunks_rebuilds_rows(self):
+        source = self.add_source(pages=['가' * 300])
+        first = replace_chunks(source)
+        self.assertEqual(first, 2)
+        self.assertEqual(replace_chunks(source), first)
+        self.assertEqual(source.chunks.count(), first)
+
+    def test_only_youth_news_is_chunked(self):
+        news = self.add_source('briefing-1', pages=['농가 소득이 늘었다. ' * 10], title='단감 수출 증가')
+        self.assertEqual((replace_chunks(news), news.chunks.count()), (0, 0))
+
+    @skipUnless(connection.vendor == 'postgresql', 'pgvector')
+    def test_chunk_has_vector_column(self):
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT udt_name FROM information_schema.columns WHERE table_name = 'server_chunk' AND column_name = 'embedding'")
+            self.assertEqual(cursor.fetchone(), ('halfvec',))
+
+    @skipUnless(connection.vendor == 'postgresql', 'pgvector')
+    def test_fill_missing_embeds_each_empty_chunk_once(self):
+        replace_chunks(self.add_source(pages=['가' * 400]))
+        with patch('server.agents.tools.embedding.encode', side_effect=lambda texts: numpy.ones((len(texts), 768), dtype=numpy.float32) / 768 ** 0.5):
+            self.assertEqual((fill_missing(), fill_missing()), (3, 0))
+
+    @staticmethod
+    def fake_encode(texts):
+        # One axis per topic: 월세 texts match each other exactly and nothing else.
+        vectors = numpy.zeros((len(texts), 768), dtype=numpy.float32)
+        for row, text in enumerate(texts):
+            vectors[row, 0 if '월세' in text else 1 if '농업' in text else 2] = 1
+        return vectors
+
+    def vector_related(self, upload, issue, *sources, as_of=None):
+        with patch('server.agents.tools.embedding.encode', side_effect=self.fake_encode), \
+                patch('server.agents.tools.embedding.enabled', return_value=True), patch('server.agents.tools.embedding.loaded', return_value=True):
+            for source in sources:
+                replace_chunks(source)
+            fill_missing()
+            return related(upload, [], as_of, 1, issue=issue)
+
+    @skipUnless(connection.vendor == 'postgresql', 'pgvector')
+    def test_related_vector_ranks_by_meaning(self):
+        rent = self.add_source('rent', pages=['청년 월세 지원 대상과 지급 기준을 안내합니다. ' * 3], title='청년 월세 공고')
+        farm = self.add_source('farm', pages=['농업기계 임대 사업의 신청 방법을 안내합니다. ' * 3], title='농업기계 임대 공고')
+        found = self.vector_related([TEXT], '월세 지원 기준', rent, farm)
+        self.assertEqual([(e['id'], e['source_id'], e['page']) for e in found], [('E1', 'rent', 1)])
+        self.assertEqual(set(found[0]), {'id', 'source_id', 'page', 'kind', 'title', 'issuer', 'version', 'published_on', 'source_url', 'excerpt'})
+        self.assertTrue(found[0]['excerpt'].startswith('청년 월세 지원'))
+
+    @skipUnless(connection.vendor == 'postgresql', 'pgvector')
+    def test_related_returns_nothing_below_threshold(self):
+        farm = self.add_source('farm', pages=['농업기계 임대 사업의 신청 방법을 안내합니다. ' * 3], title='농업기계 임대 공고')
+        self.assertEqual(self.vector_related([TEXT], '월세 지원 기준', farm), [])
+
+    @skipUnless(connection.vendor == 'postgresql', 'pgvector')
+    def test_related_vector_skips_uploaded_document(self):
+        upload = ['청년 월세 지원 대상과 지급 기준을 안내합니다. ' * 3]
+        same = self.add_source('same', pages=upload, title='서울 청년 월세 공고문')
+        self.assertEqual(self.vector_related(upload, '월세 지원 기준', same), [])
+
+    @skipUnless(connection.vendor == 'postgresql', 'pgvector')
+    def test_related_vector_respects_as_of(self):
+        page = ['청년 월세 지원 대상과 지급 기준을 안내합니다. ' * 3]
+        sources = [self.add_source('before', pages=page, title='월세 공고 하나', published_on='2026-01-01'),
+                   self.add_source('after', pages=page, title='월세 공고 둘', published_on='2026-09-01'),
+                   self.add_source('opinion', kind='opinion', pages=page, title='월세 의견', published_on='2026-01-01')]
+        found = self.vector_related([TEXT], '월세 지원 기준', *sources, as_of=datetime.date(2026, 4, 30))
+        self.assertEqual([e['source_id'] for e in found], ['before'])
+
+    @skipUnless(connection.vendor == 'postgresql', 'pgvector')
+    def test_related_vector_one_excerpt_per_source_with_its_next_chunk(self):
+        long = self.add_source('long', pages=['\n\n'.join(f'{n}번째 월세 지원 문단입니다. ' * 5 for n in range(1, 4))], title='청년 월세 안내')
+        found = self.vector_related([TEXT], '월세 지원 기준', long)
+        self.assertEqual(len(found), 1)
+        self.assertLessEqual(len(found[0]['excerpt']), 400)
+        self.assertIn('2번째', found[0]['excerpt'])
+
+    @skipUnless(connection.vendor == 'postgresql', 'pgvector')
+    def test_related_vector_keeps_one_news_per_title(self):
+        page = ['청년 월세 지원 대상과 지급 기준을 안내합니다. ' * 3]
+        first = self.add_source('briefing-1', pages=page, title='청년 월세 지원 확대 발표')
+        second = self.add_source('briefing-2', pages=[page[0] + '부처 배포.'], title='청년 월세 지원 확대 발표')
+        self.assertEqual(len(self.vector_related([TEXT], '월세 지원 기준', first, second)), 1)
+
+    @skipUnless(connection.vendor == 'postgresql', 'pgvector')
+    def test_related_vector_long_document_does_not_crowd_out_others(self):
+        # Forty chunks of one long source would fill the 30 candidates if sources were deduplicated after the query.
+        long = self.add_source('long', pages=['\n\n'.join(['청년 월세 지원 대상과 지급 기준을 안내합니다. ' * 5] * 40)], title='긴 월세 시행계획')
+        other = self.add_source('other', pages=['다른 공고의 청년 월세 지원 대상과 지급 기준입니다. ' * 3], title='다른 월세 공고')
+        exact = self.fake_encode
+        def encode(texts):
+            # The other source scores 0.96, below the long one's 1.0: forty exact chunks would take every candidate first.
+            vectors = exact(texts)
+            vectors[[row for row, text in enumerate(texts) if '다른' in text], 3] = 0.3
+            return vectors / numpy.linalg.norm(vectors, axis=1, keepdims=True)
+        self.fake_encode = encode
+        self.assertGreaterEqual(len(split(long.pages)), 40)
+        self.assertEqual({e['source_id'] for e in self.vector_related([TEXT], '월세 지원 기준', long, other)}, {'long', 'other'})
+        self.assertEqual([e['source_id'] for e in self.vector_related(long.pages, '월세 지원 기준')], ['other'])
+
+    def test_related_falls_back_while_model_loads(self):
+        self.add_source('research', pages=['기초연구사업 청년 지원 기준'], title='기초연구사업 시행계획 안내')
+        with patch('server.agents.tools.embedding.enabled', return_value=True), patch('server.agents.tools.embedding.loaded', return_value=False), \
+                patch('server.agents.tools.embedding.encode') as encode:
+            found = related([TEXT], ['기초연구사업'], None, 1, issue='연구 지원')
+        encode.assert_not_called()
+        self.assertEqual([e['source_id'] for e in found], ['research'])
 
     def test_related_needs_a_rare_term(self):
         # Words every notice shares cannot make a document evidence; one specific word must match.
@@ -1294,7 +1487,7 @@ class ReviewFlowTests(TestCase):
     def test_note_rounds_are_capped_then_the_moderator_must_answer(self):
         run = self.selected_run()
         self.run_steps(run, 1)  # The opening statement.
-        notes = [self.tool_call('note_issue', {'issue': f'메모 {n}', 'reason': '이유', 'page': 1, 'quote': '임대인은 임대차 신고에 협조한다.'}, f'c{n}')
+        notes = [self.tool_call('note_issue', {'issue': f'메모 {n}', 'reason': '이유', 'page': 1, 'quote': '임대인은 임대차 신고에 협조한다.', 'search_terms': []}, f'c{n}')
                  for n in range(MAX_TOOL_ROUNDS)]
         with patch('server.integrations.transport.call', side_effect=lambda payload, key: notes.pop(0) if notes else self.unwrapped(payload)) as model:
             self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '2'})
@@ -1309,6 +1502,16 @@ class ReviewFlowTests(TestCase):
         self.assertIn('search_terms', self.item_fields(model.call_args.args[0]))
         run.refresh_from_db()
         self.assertEqual(run.steps[0]['result']['items'][0]['search_terms'], ['기초연구사업'])
+
+    def test_issue_search_sends_the_issue_with_its_quote_and_records_the_mode(self):
+        self.research_source()
+        run = self.selected_run()
+        issue = run.steps[0]['result']['items'][0]
+        with patch('server.agents.runner.related', return_value=[]) as lookup, patch('server.integrations.transport.call', side_effect=report_response):
+            self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '1'})
+        self.assertEqual(lookup.call_args.kwargs['issue'], f"{issue['issue']} {issue['citation']['quote']}")
+        run.refresh_from_db()
+        self.assertEqual(run.steps[1]['search']['mode'], 'lexical')
 
     def test_first_statement_gets_issue_evidence_and_later_ones_reuse_it(self):
         self.research_source()
@@ -1364,17 +1567,23 @@ class ReviewFlowTests(TestCase):
         run.refresh_from_db()
         self.assertEqual([[e['id'] for e in step['evidence']] for step in run.steps if 'evidence' in step], [['E1'], ['E2']])
 
-    def test_added_note_issues_search_with_their_own_words(self):
+    def note_run(self, **note):
+        # A run whose first issue is debated and closed, then the added note opens.
         from django.utils import timezone
-        self.add_source('note-source', pages=['임대차 신고협조의무 안내'], title='신고 안내 공고문입니다')
         run = self.selected_run()
         run.notes.create(step=1, during='s1-i1', issue='임대인의 신고 협조 부담', reason='신고협조의무가 임대인에게 넘어온다',
-                         page=1, quote='임대인은 임대차 신고에 협조한다.', added_at=timezone.now())
+                         page=1, quote='임대인은 임대차 신고에 협조한다.', added_at=timezone.now(), **note)
         self.run_steps(run, 5)  # Three statements and the close on the first issue, then the note opens.
         run.refresh_from_db()
-        note_step = run.steps[5]
-        self.assertTrue(note_step['moderator']['next'][0]['issue_id'].startswith('note-'))
-        self.assertEqual([e['source_id'] for e in note_step['evidence']], ['note-source'])
+        self.assertTrue(run.steps[5]['moderator']['next'][0]['issue_id'].startswith('note-'))
+        return run.steps[5]
+
+    def test_added_note_issues_search_with_the_terms_the_moderator_wrote(self):
+        self.add_source('note-source', pages=['임대차 신고협조의무 안내'], title='신고 안내 공고문입니다')
+        self.add_source('noise', pages=['임대인의 부담이 넘어온다는 의견'], title='다른 공고 안내문입니다')
+        self.assertEqual([e['source_id'] for e in self.note_run(search_terms=['신고협조의무'])['evidence']], ['note-source'])
+        # A note from before the tool asked for terms gets no evidence rather than whatever its sentence's words happen to match.
+        self.assertEqual(self.note_run()['evidence'], [])
 
     def test_final_gets_only_the_cited_evidence(self):
         self.research_source()
@@ -1528,9 +1737,53 @@ class ReviewFlowTests(TestCase):
             with CaptureQueriesContext(connection) as queries:
                 call_command('load_sources', stdout=StringIO())
             self.assertEqual([q['sql'][:30] for q in queries if q['sql'].startswith(('INSERT', 'UPDATE'))], [])
-            self.briefing_rows(folder, [self.briefing_row(1, text='바뀐 본문')])
+            self.briefing_rows(folder, [self.briefing_row(1, text='바뀐 본문'), self.briefing_row(2, rights='hold')])
             call_command('load_sources', stdout=StringIO())
         self.assertEqual(list(Source.objects.values_list('doc_id', 'pages')), [('briefing-1', ['바뀐 본문'])])
+
+    def test_load_keeps_server_fetched_briefing(self):
+        # News the server fetched itself is in no file; a row whose gate failed in the file still goes.
+        self.add_source('briefing-999', title='서버가 받은 청년 뉴스')
+        self.add_source('briefing-1', title='관문을 잃을 뉴스')
+        with tempfile.TemporaryDirectory() as folder, self.settings(BASE_DIR=Path(folder)):
+            self.briefing_rows(folder, [self.briefing_row(1, rights='hold')])
+            call_command('load_sources', stdout=StringIO())
+        self.assertEqual(list(Source.objects.values_list('doc_id', flat=True)), ['briefing-999'])
+
+    def youth_row(self, number, text=None):
+        return self.briefing_row(number, text=(text or f'청년 연구자 지원 사업 {number}번의 대상과 기준을 안내합니다. ') * 3)
+
+    def test_load_builds_chunks_for_new_changed_and_unchunked_sources(self):
+        with tempfile.TemporaryDirectory() as folder, self.settings(BASE_DIR=Path(folder)):
+            self.briefing_rows(folder, [self.youth_row(1), self.youth_row(2)])
+            call_command('load_sources', stdout=StringIO())
+            kept = list(Chunk.objects.filter(source__doc_id='briefing-2').values_list('pk', flat=True))
+            self.assertTrue(kept and Chunk.objects.filter(source__doc_id='briefing-1').exists())
+            self.briefing_rows(folder, [self.youth_row(1, text='청년 연구자 지원 사업이 바뀌었습니다. '), self.youth_row(2)])
+            call_command('load_sources', stdout=StringIO())
+            self.assertEqual(list(Chunk.objects.filter(source__doc_id='briefing-2').values_list('pk', flat=True)), kept)
+            self.assertIn('바뀌었습니다', Chunk.objects.filter(source__doc_id='briefing-1').first().text)
+            Chunk.objects.filter(source__doc_id='briefing-2').delete()
+            call_command('load_sources', stdout=StringIO())
+        self.assertTrue(Chunk.objects.filter(source__doc_id='briefing-2').exists())
+
+    def test_embed_sources_reuses_saved_vectors(self):
+        encoded = []
+        def encode(texts):
+            encoded.extend(text for text in texts if text != PROBE)
+            return numpy.ones((len(texts), 768), dtype=numpy.float32)
+        with tempfile.TemporaryDirectory() as folder, self.settings(BASE_DIR=Path(folder)), patch('server.agents.tools.embedding.encode', side_effect=encode):
+            self.briefing_rows(folder, [self.youth_row(1), self.youth_row(2)])
+            call_command('embed_sources', stdout=StringIO())
+            first = len(encoded)
+            self.assertTrue(first)
+            call_command('embed_sources', stdout=StringIO())
+            self.assertEqual(len(encoded), first)
+            self.briefing_rows(folder, [self.youth_row(1, text='청년 연구자 지원 사업이 바뀌었습니다. '), self.youth_row(2)])
+            call_command('embed_sources', stdout=StringIO())
+            self.assertTrue(all('바뀌었습니다' in text for text in encoded[first:]) and len(encoded) > first)
+            self.assertEqual(len(saved_vectors(Path(folder) / 'data')), first)
+            self.assertTrue((Path(folder) / 'data' / 'reviewed' / 'chunks' / 'probe.npy').exists())
 
     def news_item(self, number, contents, kogl='1', title=None):
         return ET.fromstring(f'<NewsItem><NewsItemId>{number}</NewsItemId><ApproveDate>11/12/2026 16:45:00</ApproveDate><Title>{title or f"제목 {number}"}</Title>'
@@ -1565,6 +1818,35 @@ class ReviewFlowTests(TestCase):
             call_command('collect_briefing', days=3, stdout=StringIO())
             rows = self.collected(folder)
         self.assertEqual(len([row for row in rows if row['doc_id'].startswith('briefing-day-')]), 3)
+
+    def test_collect_briefing_merges_only_recent_days_into_the_file(self):
+        with tempfile.TemporaryDirectory() as folder, self.settings(BASE_DIR=Path(folder)), \
+                patch('server.management.commands.collect_briefing.today', return_value=datetime.date(2026, 11, 29)), \
+                patch('server.management.commands.collect_briefing.news_window', return_value=[self.news_item(5, '청년 ' * 60)]) as window:
+            self.briefing_rows(folder, [{**self.briefing_row(1), 'published_on': '2026-11-20'}])
+            call_command('collect_briefing', stdout=StringIO())
+            rows = self.collected(folder)
+        self.assertEqual(min(call.args[0] for call in window.call_args_list), datetime.date(2026, 11, 18))  # Two days before the newest row.
+        self.assertEqual(sorted(row['doc_id'] for row in rows), ['briefing-1', 'briefing-5'])
+
+    def test_refresh_adds_only_new_passing_news(self):
+        self.add_source('briefing-2', title='이미 받은 뉴스')
+        items = [self.news_item(1, '청년 월세 지원을 확대합니다. ' * 20, title='청년 월세 지원 확대'), self.news_item(2, '이미 있는 뉴스 ' * 40),
+                 self.news_item(3, '짧은 글')]
+        with patch('server.background.news_window', return_value=items) as window:
+            self.assertEqual(background.refresh_briefing(datetime.date(2026, 11, 30)), 1)
+        self.assertEqual(window.call_args.args, (datetime.date(2026, 11, 28), datetime.date(2026, 11, 30)))
+        news = Source.objects.get(doc_id='briefing-1')
+        self.assertEqual((news.title, news.published_on.isoformat(), len(news.digest)), ('청년 월세 지원 확대', '2026-11-12', 64))
+        self.assertTrue(news.chunks.exists())
+        self.assertFalse(Source.objects.filter(doc_id='briefing-3').exists())
+
+    def test_refresh_survives_fetch_error(self):
+        from urllib.error import URLError
+        # cycle() closes the thread's own connection; here that would be the test's, so it is left open.
+        with patch('server.background.news_window', side_effect=URLError('down')), patch('server.background.close_old_connections'), \
+                self.assertLogs('server.background', 'ERROR'):
+            background.cycle()
 
     def test_newest_policy_text_matches_the_briefing_row(self):
         # The same news picked from the latest list must be recognised as the uploaded document, so both build the text alike.

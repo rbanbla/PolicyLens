@@ -31,7 +31,7 @@ VibeHub GitLab 저장소의 main에 push하면 CI가 루트의 `Dockerfile`로 �
 
 ## 사용 흐름
 
-화면은 문서 넣기 → 핵심 요약·입장 선택 → 입장 나누기 → 쟁점 토론 → 주의 조항의 다섯 페이지다. 역할 수 N은 문서마다 2~3명이며 모델 호출은 분석 1회와 검토 `2N + 2`회로, 3명이면 9회, 2명이면 7회다. 서버 자료는 서버가 쟁점마다 직접 찾아 넣으므로 호출 수를 늘리지 않는다. 실제 API 호출은 비용이 발생한다.
+화면은 문서 넣기 → 핵심 요약·입장 선택 → 입장 나누기 → 쟁점 토론 → 주의 조항의 다섯 페이지다. 역할 수 N은 문서마다 2~3명이다. 모델 호출은 분석 1회, 쟁점 정리 1회, 토론(쟁점마다 사회자 호출과 발언이 사회자가 쟁점을 닫을 때까지 번갈아 반복), 최종 정리 1회다. 2026-11 VibeHub 실측 8회는 호출 29~49회(평균 약 40회), 모델 시간 150~205초였다. 토론 발언만 추론 강도 low로 호출한다(발언 1회 5.7초 → 3.7초). 서버 자료는 서버가 쟁점마다 직접 찾아 넣으므로 호출 수를 늘리지 않는다. 실제 API 호출은 비용이 발생한다.
 
 입장을 선택하면 3페이지의 독립 입장과 쟁점 정리가 자동 진행된다. 페이지를 넘기는 버튼을 누르면 4페이지의 쟁점 토론, 5페이지의 주의 조항 정리가 이어진다. 오류가 나면 멈추고 재시작 버튼으로 저장된 단계부터 이어간다. 세션 소유자만 검토에 접근한다.
 
@@ -45,7 +45,9 @@ VibeHub GitLab 저장소의 main에 push하면 CI가 루트의 `Dockerfile`로 �
 
 ## 서버 자료
 
-토론과 최종 정리는 서버가 쟁점마다 찾아 준 입력 문서 밖의 공개 자료를 근거로 쓴다. `data/reviewed/documents.jsonl`과 `data/processed/`를 준비한 뒤 `.venv/bin/python manage.py load_sources`로 적재한다. 보조금24의 청년 서비스는 `.env`에 `GOV24_KEY`를 넣고 `.venv/bin/python manage.py collect_gov24`로 받은 뒤 같은 명령으로 적재한다. 검수를 통과한 문서만 올라가고, 적재된 자료가 없으면 문서만 읽는다. 정책브리핑 정책뉴스는 `.venv/bin/python manage.py collect_briefing`(기본 2년, `NEWEST_POLICY_KEY` 사용)으로 받고, 본문 길이와 공공누리 유형으로 기술·권리 관문을 자동 판정한다. 검색은 쟁점 정리 단계가 낸 검색어 가운데 전체 자료의 5% 이하에만 나오는 낱말이 맞는 자료를 찾는다. 낱말 일치라서 그 주제의 자료가 없으면 관련 없는 자료가 후보에 섞일 수 있고, 에이전트가 인용하지 않은 자료는 화면에 보이지 않는다.
+토론과 최종 정리는 서버가 쟁점마다 찾아 준 입력 문서 밖의 공개 자료를 근거로 쓴다. `data/reviewed/documents.jsonl`과 `data/processed/`를 준비한 뒤 `.venv/bin/python manage.py load_sources`로 적재한다. 보조금24의 청년 서비스는 `.env`에 `GOV24_KEY`를 넣고 `.venv/bin/python manage.py collect_gov24`로 받은 뒤 같은 명령으로 적재한다. 검수를 통과한 문서만 올라가고, 적재된 자료가 없으면 문서만 읽는다. 정책브리핑 정책뉴스는 `.venv/bin/python manage.py collect_briefing`(기본 2년, `NEWEST_POLICY_KEY` 사용)으로 받고, 본문 길이와 공공누리 유형으로 기술·권리 관문을 자동 판정한다. 검색은 벡터 검색이다. 자료를 약 180자 조항으로 나눠 ko-sroberta-multitask(int8 ONNX, `server/embedding_model/`)로 임베딩한 벡터를 PostgreSQL pgvector(`halfvec(768)`)에 두고, 쟁점 문장·인용 구절·검색어를 같은 모델로 임베딩해 가까운 조항을 찾는다. 유사도가 기준(0.55) 아래면 근거를 내지 않는다. 청년과 관련 없는 정책브리핑 뉴스는 조항을 만들지 않는다. SQLite이거나 모델을 아직 올리지 못했으면 지금까지의 낱말 일치(검색어 가운데 전체 자료의 5% 이하에만 나오는 낱말)로 찾는다. 에이전트가 인용하지 않은 자료는 화면에 보이지 않는다.
+
+문서 벡터는 노트북에서 만든다: `collect_*` → 검수 → `.venv/bin/python manage.py embed_sources`(바뀐 조항만 새로 계산해 `data/reviewed/chunks/`에 씀) → `git add -f data/reviewed/chunks` → push. 컨테이너가 시작하면 `load_sources`가 조항과 벡터를 적재하고, 백그라운드 스레드가 모델을 미리 올린 뒤 24시간마다 최근 3일 치 정책브리핑을 받아 넣고 벡터가 없는 조항을 채운다(로그 `server.background`). 서버가 직접 받은 뉴스는 파일에 없어도 재시작 때 지워지지 않는다. `collect_briefing`은 기본으로 파일의 가장 늦은 뉴스 이틀 전부터만 받아 합치고, `--full`이면 `--days` 전체를 받아 덮어쓴다. 검색 품질은 `manage.py eval_retrieval`(정답 파일 `data/reviewed/retrieval_gold.jsonl`)로 낱말 검색과 비교한다.
 
 ## 평가
 

@@ -74,7 +74,7 @@ def moderator(payload, data):
     if payload.get('tools') and not followup and not data['noted_issues']:
         # The first moderator call notes one clause, so the notes section has something to show.
         cite = quotes(pages_of(data), 4)[3]
-        arguments = {'issue': '더미 메모: 토론 중 새로 부딪힌 조항', 'reason': '앞선 발언이 이 조항과 함께 읽혀요.', **cite}
+        arguments = {'issue': '더미 메모: 토론 중 새로 부딪힌 조항', 'reason': '앞선 발언이 이 조항과 함께 읽혀요.', 'search_terms': ['청년월세', '임대차 신고'], **cite}
         return {'status': 'completed', 'output': [{'type': 'function_call', 'call_id': 'dummy-note', 'name': 'note_issue', 'arguments': json.dumps(arguments, ensure_ascii=False)}]}
     issue = next(item for item in data['issues'] if item['id'] == data['current_issue_id'])
     relevant = [role['index'] for role in data['roles'] if role['index'] not in issue.get('low_relevance', [])]

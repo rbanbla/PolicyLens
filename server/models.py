@@ -31,6 +31,7 @@ class IssueNote(models.Model):
     reason = models.TextField()
     page = models.IntegerField()
     quote = models.TextField()
+    search_terms = models.JSONField(default=list)  # Words the server searches with if the user adds this note to the debate.
     added_at = models.DateTimeField(null=True, blank=True)  # When the user added it to the debate; added notes are debated in this order.
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -47,6 +48,21 @@ class Source(models.Model):
     pages = models.JSONField()
     search_text = models.TextField(default='')  # compact() of title, issuer and pages, so a search runs in the database.
     digest = models.CharField(max_length=64, default='')  # Hash of what was loaded, so a restart skips unchanged rows.
+
+
+class Chunk(models.Model):
+    """About 180 characters of a source, the unit agents' evidence is searched by.
+
+    On PostgreSQL the table also has an `embedding halfvec(768)` column (migration 0019), read and written with SQL.
+    """
+    source = models.ForeignKey(Source, on_delete=models.CASCADE, related_name='chunks')
+    page = models.IntegerField()  # From 1, as shown.
+    order = models.IntegerField()
+    text = models.TextField()
+    text_hash = models.CharField(max_length=16)  # Finds the vector embed_sources made for the same text.
+
+    class Meta:
+        unique_together = ('source', 'order')
 
 
 class Persona(models.Model):

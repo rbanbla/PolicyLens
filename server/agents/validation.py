@@ -1,4 +1,5 @@
 import re
+from difflib import SequenceMatcher
 from django.utils.translation import gettext as _
 from .planning import MAX_ISSUES
 from .tools.documents import check_quote, clean
@@ -105,8 +106,14 @@ def validate_positions(result, count):
     validate_relevance(result['items'], count)
 
 
-def validate_phrases(result):
+def align_phrases(result):
     # The disputed words must be the clause's own words, so both readings are about the same text.
+    # A paraphrase is cut back to the longest stretch it shares with the quote instead of failing the final step.
     for item in result['items']:
-        if clean(item['phrase']) not in clean(item['citation']['quote']):
-            raise ValueError(_('phrase는 citation.quote 안에 있는 표현을 그대로 옮기세요: "%(phrase)s"') % {'phrase': item['phrase'][:40]})
+        quote, phrase = item['citation']['quote'], item['phrase']
+        if clean(phrase) in clean(quote):
+            continue
+        match = SequenceMatcher(None, quote, phrase, autojunk=False).find_longest_match(0, len(quote), 0, len(phrase))
+        shared = quote[match.a:match.a + match.size].strip()
+        # A scrap like '을 지' would show as the disputed words; less than half the phrase (or under four characters) is dropped instead.
+        item['phrase'] = shared if len(clean(shared)) >= max(4, len(clean(phrase)) / 2) else ''

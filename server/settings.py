@@ -31,3 +31,6 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 CSRF_TRUSTED_ORIGINS = [f'https://{host}' for host in ALLOWED_HOSTS]  # Still passes if the proxy leaves that header out.
 SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = not DEBUG
+# The background thread reports news refresh, vector fill and embedding parity at INFO; without this Python drops them.
+LOGGING = {'version': 1, 'disable_existing_loggers': False, 'handlers': {'console': {'class': 'logging.StreamHandler'}},
+           'loggers': {'server': {'handlers': ['console'], 'level': 'INFO'}}}
