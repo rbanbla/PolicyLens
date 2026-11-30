@@ -2,6 +2,7 @@ import json
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from server.agents.tools import embedding, sources
+from server.models import Source
 
 
 def hit_at_5(found, relevant):
@@ -14,8 +15,8 @@ def recall_at_5(found, relevant):
 
 
 class Command(BaseCommand):
-    help = ('data/reviewed/retrieval_gold.jsonl의 쟁점마다 낱말 검색과 벡터 검색의 상위 5건 적중률을 비교한다. '
-            '각 행: {"issue": 쟁점 문장과 인용 구절, "terms": [검색어], "relevant": [doc_id]}. 벡터 검색은 PostgreSQL과 모델이 있을 때만 잰다.')
+    help = ('data/reviewed/retrieval_gold.jsonl의 쟁점마다 낱말 검색, 벡터 검색, 둘을 섞은 검색의 상위 5건 적중률을 비교한다. '
+            '각 행: {"doc_id": 검토한 문서, "issue": 쟁점 문장과 인용 구절, "terms": [검색어], "relevant": [doc_id]}. 벡터 검색은 PostgreSQL과 모델이 있을 때만 잰다.')
 
     def add_arguments(self, parser):
         parser.add_argument('--min-similarity', type=float, action='append', help='벡터 검색 기준값(여러 번 줄 수 있음)')
@@ -26,12 +27,16 @@ class Command(BaseCommand):
             raise CommandError(f'{path}가 없습니다. 사람이 표시한 정답을 먼저 만드세요.')
         gold = [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines() if line.strip()]
         ids = lambda found: [item['source_id'] for item in found]
-        results = {'낱말 검색': [ids(sources.lexical([''], row['terms'], None, 1)) for row in gold]}
+        # The reviewed document is left out of its own results, as in a real review.
+        pages = {source.doc_id: source.pages for source in Source.objects.filter(doc_id__in=[row.get('doc_id') for row in gold])}
+        uploads = [pages.get(row.get('doc_id'), ['']) for row in gold]
+        results = {'낱말 검색': [ids(sources.lexical(upload, row['terms'], None, 1)) for upload, row in zip(uploads, gold)]}
         if embedding.enabled():
             embedding.encode(['예열'])
             for threshold in min_similarity or [sources.MIN_SIMILARITY]:
                 sources.MIN_SIMILARITY = threshold
-                results[f'벡터 검색 {threshold}'] = [ids(sources.related([''], row['terms'], None, 1, issue=row['issue'])) for row in gold]
+                results[f'벡터 검색 {threshold}'] = [ids(sources.nearest(upload, f"{row['issue']} {' '.join(row['terms'])}", None, 1, row['terms'])) for upload, row in zip(uploads, gold)]
+                results[f'섞은 검색 {threshold}'] = [ids(sources.related(upload, row['terms'], None, 1, issue=row['issue'])) for upload, row in zip(uploads, gold)]
         for name, found in results.items():
             hits = sum(hit_at_5(f, row['relevant']) for f, row in zip(found, gold))
             recall = sum(recall_at_5(f, row['relevant']) for f, row in zip(found, gold)) / len(gold)

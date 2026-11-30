@@ -23,13 +23,13 @@ from .agents.memory.context import assigned_claim
 from .agents.planning import next_phase, next_stage
 from .agents.progress import evidence, pipeline_text, plain_text
 from .agents.schemas import BASELINE_ITEMS, report
-from .agents.runner import MAX_TOOL_ROUNDS
+from .agents.runner import MAX_TOOL_ROUNDS, for_model
 from .agents.tools.documents import align_citations, check_quote
 from . import background
 from .agents.tools import embedding
 from .agents.tools.chunks import CHUNK_CHARS, fill_missing, replace_chunks, split, youth_related
 from .agents.tools.personas import match_persona
-from .agents.tools.sources import compact, related
+from .agents.tools.sources import compact, other_edition, related
 from .agents.validation import align_phrases, validate_moderator, validate_report
 from .integrations import transport
 from .integrations.policy_suggest import briefing_text, newest_youth_policies
@@ -1336,13 +1336,13 @@ class ReviewFlowTests(TestCase):
             vectors[row, 0 if '월세' in text else 1 if '농업' in text else 2] = 1
         return vectors
 
-    def vector_related(self, upload, issue, *sources, as_of=None):
+    def vector_related(self, upload, issue, *sources, as_of=None, terms=()):
         with patch('server.agents.tools.embedding.encode', side_effect=self.fake_encode), \
                 patch('server.agents.tools.embedding.enabled', return_value=True), patch('server.agents.tools.embedding.loaded', return_value=True):
             for source in sources:
                 replace_chunks(source)
             fill_missing()
-            return related(upload, [], as_of, 1, issue=issue)
+            return related(upload, list(terms), as_of, 1, issue=issue)
 
     @skipUnless(connection.vendor == 'postgresql', 'pgvector')
     def test_related_vector_ranks_by_meaning(self):
@@ -1350,7 +1350,7 @@ class ReviewFlowTests(TestCase):
         farm = self.add_source('farm', pages=['농업기계 임대 사업의 신청 방법을 안내합니다. ' * 3], title='농업기계 임대 공고')
         found = self.vector_related([TEXT], '월세 지원 기준', rent, farm)
         self.assertEqual([(e['id'], e['source_id'], e['page']) for e in found], [('E1', 'rent', 1)])
-        self.assertEqual(set(found[0]), {'id', 'source_id', 'page', 'kind', 'title', 'issuer', 'version', 'published_on', 'source_url', 'excerpt'})
+        self.assertEqual(set(found[0]), {'id', 'source_id', 'page', 'kind', 'title', 'issuer', 'version', 'published_on', 'source_url', 'excerpt', 'edition'})
         self.assertTrue(found[0]['excerpt'].startswith('청년 월세 지원'))
 
     @skipUnless(connection.vendor == 'postgresql', 'pgvector')
@@ -1404,6 +1404,53 @@ class ReviewFlowTests(TestCase):
         self.assertEqual({e['source_id'] for e in self.vector_related([TEXT], '월세 지원 기준', long, other)}, {'long', 'other'})
         self.assertEqual([e['source_id'] for e in self.vector_related(long.pages, '월세 지원 기준')], ['other'])
 
+    @skipUnless(connection.vendor == 'postgresql', 'pgvector')
+    def test_related_vector_ranks_a_title_term_first(self):
+        # Words find the programme, meaning finds the clause: a search term in the title outweighs a slightly closer text.
+        near = self.add_source('near', pages=['청년 월세 지원 대상과 지급 기준을 안내합니다. ' * 3], title='다른 월세 공고')
+        titled = self.add_source('titled', pages=['수당 월세 지원 대상과 지급 기준을 안내합니다. ' * 3], title='청년수당 참여자 모집')
+        exact = self.fake_encode
+        def encode(texts):
+            vectors = exact(texts)
+            vectors[[row for row, text in enumerate(texts) if text.startswith('수당')], 3] = 0.3  # similarity 0.96
+            return vectors / numpy.linalg.norm(vectors, axis=1, keepdims=True)
+        self.fake_encode = encode
+        self.assertEqual([e['source_id'] for e in self.vector_related([TEXT], '월세 지원 기준', near, titled)], ['near', 'titled'])
+        self.assertEqual([e['source_id'] for e in self.vector_related([TEXT], '월세 지원 기준', terms=['청년 수당'])], ['titled', 'near'])
+
+    def test_other_edition_needs_the_programme_and_its_region(self):
+        seoul = compact('서울특별시 공고 제2026-1440호 2026년 서울시 청년월세지원 모집 공고 서울시에서는')
+        incheon = compact('[(재)인천테크노파크 공고 제2026-45호] 「2026 청년도전지원사업」 참여자 모집공고 고용노동부와 인천광역시, 인천테크노파크에서는')
+        source = lambda title, issuer: Source(doc_id='x', title=title, issuer=issuer, pages=[])
+        self.assertTrue(other_edition(source('2025년 서울시 청년월세지원 모집 공고', '서울특별시·서울주택도시개발공사'), seoul))
+        self.assertFalse(other_edition(source('청년월세 지원', '국토교통부'), seoul))
+        self.assertFalse(other_edition(source('청년도전지원사업', '충청남도 당진시'), incheon))
+        self.assertTrue(other_edition(source('청년도전지원사업', '인천광역시'), incheon))
+        self.assertFalse(other_edition(source('2025년 서울시 청년월세지원 모집 공고', ''), seoul))
+
+    def test_model_sees_other_edition_flag(self):
+        evidence = {'id': 'E1', 'kind': '정책', 'title': 't', 'issuer': 'i', 'published_on': '2025-06-04', 'version': '', 'excerpt': 'e'}
+        self.assertEqual(for_model([{**evidence, 'edition': True}])[0]['edition'], 'other_round')
+        self.assertNotIn('edition', for_model([evidence, {**evidence, 'edition': False}])[1])
+
+    @skipUnless(connection.vendor == 'postgresql', 'pgvector')
+    def test_related_puts_three_word_matches_before_vector_matches(self):
+        # Words find the exact term, vectors the same topic in other words; a source both find is listed once.
+        page = '기초연구사업 안내 문단입니다. ' * 3
+        words = [self.add_source(doc_id, pages=[page], title=f'연구 공고 {doc_id}') for doc_id in ('w1', 'w2')]
+        both = self.add_source('both', pages=['기초연구사업과 청년 월세 지원 대상과 지급 기준입니다. ' * 3], title='연구와 월세 공고')
+        vectors = [self.add_source(doc_id, pages=['청년 월세 지원 대상과 지급 기준을 안내합니다. ' * 3], title=f'월세 공고 {doc_id}') for doc_id in ('v1', 'v2')]
+        found = self.vector_related([TEXT], '월세 지원 기준', *words, both, *vectors, terms=['기초연구사업'])
+        self.assertEqual([e['id'] for e in found], ['E1', 'E2', 'E3', 'E4', 'E5'])
+        self.assertEqual({e['source_id'] for e in found[:3]}, {'w1', 'w2', 'both'})
+        self.assertEqual({e['source_id'] for e in found[3:]}, {'v1', 'v2'})
+
+    @skipUnless(connection.vendor == 'postgresql', 'pg_trgm')
+    def test_source_text_has_trigram_index(self):
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT indexdef FROM pg_indexes WHERE indexname = 'server_source_search_trgm'")
+            self.assertIn('gin_trgm_ops', cursor.fetchone()[0])
+
     def test_related_falls_back_while_model_loads(self):
         self.add_source('research', pages=['기초연구사업 청년 지원 기준'], title='기초연구사업 시행계획 안내')
         with patch('server.agents.tools.embedding.enabled', return_value=True), patch('server.agents.tools.embedding.loaded', return_value=False), \
@@ -1418,7 +1465,8 @@ class ReviewFlowTests(TestCase):
             self.add_source(f'common-{number}', pages=['청년 지원 기준을 정한다.'], title=f'흔한 공고 {number}')
         self.add_source('research', pages=['기초연구사업 청년 지원 기준'], title='기초연구사업 시행계획 안내')
         self.assertEqual(related([TEXT], ['청년', '지원', '기준'], None, 1), [])
-        with self.assertNumQueries(2):  # One pass counts every word, one fetches the candidates: the debate turn waits on this.
+        # The total, one indexed lookup per word, the candidates' titles, and pages only for the one source that can rank: the debate turn waits on this.
+        with self.assertNumQueries(6):
             found = related([TEXT], ['기초연구사업', '청년', '지원'], None, 1)
         self.assertEqual([(e['id'], e['source_id']) for e in found], [('E1', 'research')])
 
@@ -1436,6 +1484,17 @@ class ReviewFlowTests(TestCase):
         self.add_source('other', pages=['신진연구자 지원 안내'], title='한국연구재단 공고문 안내')
         self.assertEqual([e['source_id'] for e in related(upload, ['신진연구자'], None, 1)], ['other'])
 
+    def test_related_keeps_programmes_the_first_page_lists(self):
+        # A notice's first page names programmes it cannot be combined with; only its opening says what the document is.
+        upload = ['희망두배 청년통장 모집 공고\n\n' + '저축 지원 안내. ' * 20 + '중복 참여 불가: 청년일자리도약장려금 지원사업']
+        self.add_source('jump', pages=['청년일자리도약장려금 지원사업 신청 안내'], title='청년일자리도약장려금 지원사업')
+        self.assertEqual([e['source_id'] for e in related(upload, ['청년일자리도약장려금'], None, 1)], ['jump'])
+
+    def test_word_search_keeps_to_youth_news_like_vector_search(self):
+        self.add_source('briefing-1', pages=['단감 수출 기초연구사업 실적'], title='단감 수출 증가')
+        self.add_source('briefing-2', pages=['청년 기초연구사업 확대'], title='청년 연구자 지원')
+        self.assertEqual([e['source_id'] for e in related([TEXT], ['기초연구사업'], None, 1)], ['briefing-2'])
+
     def test_related_respects_as_of_and_latin_boundaries(self):
         self.add_source('before', pages=['생성형 AI를 활용하는 지침'], published_on='2026-01-01')
         self.add_source('after', pages=['생성형 AI 지침 개정'], published_on='2026-09-01')
@@ -1449,7 +1508,7 @@ class ReviewFlowTests(TestCase):
         self.assertEqual(found['page'], 2)
         self.assertLessEqual(len(found['excerpt']), 400)
         self.assertIn('기초연구사업', found['excerpt'])
-        self.assertEqual({key for key in found}, {'id', 'source_id', 'page', 'kind', 'title', 'issuer', 'version', 'published_on', 'source_url', 'excerpt'})
+        self.assertEqual({key for key in found}, {'id', 'source_id', 'page', 'kind', 'title', 'issuer', 'version', 'published_on', 'source_url', 'excerpt', 'edition'})
 
     def tool_call(self, name, arguments, call_id='c1'):
         return {'status': 'completed', 'output': [{'type': 'function_call', 'call_id': call_id, 'name': name, 'arguments': json.dumps(arguments)}]}

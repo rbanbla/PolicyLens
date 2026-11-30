@@ -35,14 +35,15 @@ def _load():
 
 def encode(texts):
     vectors = numpy.empty((len(texts), DIM), dtype=numpy.float32)
-    with _lock:
-        if _model is None:
-            _load()
-        tokenizer, session = _model
-        for row, text in enumerate(texts):
+    for row, text in enumerate(texts):
+        # Locked per text, so a debate's query waits for one chunk and not for a background batch (200 chunks took 12 s on a laptop).
+        with _lock:
+            if _model is None:
+                _load()
+            tokenizer, session = _model
             tokens = tokenizer.encode(text)
             mask = numpy.array([tokens.attention_mask], dtype=numpy.int64)
             hidden = session.run(None, {'input_ids': numpy.array([tokens.ids], dtype=numpy.int64), 'attention_mask': mask})[0]
-            pooled = (hidden * mask[..., None]).sum(1)[0] / mask.sum()  # Mean pooling, as the model was trained.
-            vectors[row] = pooled / numpy.linalg.norm(pooled)
+        pooled = (hidden * mask[..., None]).sum(1)[0] / mask.sum()  # Mean pooling, as the model was trained.
+        vectors[row] = pooled / numpy.linalg.norm(pooled)
     return vectors

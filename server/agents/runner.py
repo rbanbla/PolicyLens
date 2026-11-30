@@ -132,7 +132,8 @@ def stage_input(run, stage, role, context, targets):
     return data
 
 def for_model(evidence):
-    return [{'id': e['id'], 'kind': e['kind'], 'title': e['title'], 'issuer': e['issuer'], 'date': e['published_on'] or e['version'], 'excerpt': e['excerpt']} for e in evidence]
+    return [{'id': e['id'], 'kind': e['kind'], 'title': e['title'], 'issuer': e['issuer'], 'date': e['published_on'] or e['version'], 'excerpt': e['excerpt'],
+             **({'edition': 'other_round'} if e.get('edition') else {})} for e in evidence]  # Evidence saved before the flag has none.
 
 def with_evidence(data, key, evidence):
     # Evidence sits right after the document, so every turn on one issue opens with the same text and the model server can cache it.
@@ -144,9 +145,9 @@ def issue_evidence(run, issue):
     saved = next((step['evidence'] for step in debated if 'evidence' in step and issue_of(step) == issue['id']), None)
     if saved is not None:
         return saved, None
-    terms = issue.get('search_terms', [])  # A note from before the note tool asked for terms has none, and gets no evidence.
+    terms = issue.get('search_terms', [])  # A note from before the note tool asked for terms has none: only vector search, from its sentence and quote, finds its evidence.
     started = time.monotonic()
-    mode = 'vector' if embedding.enabled() and embedding.loaded() else 'lexical'  # The same test related() makes.
+    mode = 'words+vector' if embedding.enabled() and embedding.loaded() else 'lexical'  # The same test related() makes.
     # The clause's own words find sources on the same programme better than the issue sentence alone.
     query = f"{issue['issue']} {issue.get('citation', {}).get('quote', '')}".strip()
     found = related(run.pages, terms, run.as_of, 1 + sum(len(step.get('evidence', [])) for step in debated), issue=query)

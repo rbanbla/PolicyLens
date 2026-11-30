@@ -221,7 +221,7 @@ G에 없는 쟁점을 곧바로 오답으로 처리하지 않는다. G는 실제
 
 ### S. 서버 자료
 
-2026-11-30부터 근거 검색은 조항 단위 벡터 검색이다(설계 `docs/superpowers/specs/2026-11-29-vector-sources-design.md`). 검수를 통과한 자료를 약 180자 조항으로 나눠 노트북에서 `manage.py embed_sources`로 임베딩하고, `load_sources`가 PostgreSQL pgvector에 적재한다. 청년 관련 정책브리핑 뉴스만 조항을 만들며, 배포 서버는 매일 최근 3일 치 정책브리핑을 같은 관문으로 받아 직접 임베딩한다.
+2026-11-30부터 근거 검색은 낱말 검색 상위 3건에 조항 단위 벡터 검색을 더해 5건을 채운다(설계 `docs/superpowers/specs/2026-11-29-vector-sources-design.md`, 평가는 `docs/IMPLEMENTATION_STATUS.md`). 검수를 통과한 자료를 약 180자 조항으로 나눠 노트북에서 `manage.py embed_sources`로 임베딩하고, `load_sources`가 PostgreSQL pgvector에 적재한다. 청년 관련 정책브리핑 뉴스만 조항을 만들며, 배포 서버는 매일 최근 3일 치 정책브리핑을 같은 관문으로 받아 직접 임베딩한다.
 
 에이전트 사용 방식은 [제품 계획](PRODUCT_PLAN.md)의 서버 자료 활용 절을 따른다. 적재는 `manage.py load_sources`로 한다. `documents.jsonl`에서 기술·권리 관문을 통과하고 `external_send_ok`가 참인 문서와, `opinions.jsonl`에서 그 문서에 연결되고 `review_status`가 `reviewed`인 의견만 올린다. 관문을 잃은 자료는 같은 명령이 지운다. 내용 관문은 평가 기준이므로 적재 조건이 아니다. `briefing.jsonl.gz`(정책브리핑 정책뉴스)는 수집할 때 판정한 기술·권리 관문을 통과한 행만 올린다.
 
