@@ -1434,7 +1434,7 @@ class ReviewFlowTests(TestCase):
         self.assertNotIn('edition', for_model([evidence, {**evidence, 'edition': False}])[1])
 
     @skipUnless(connection.vendor == 'postgresql', 'pgvector')
-    def test_related_puts_three_word_matches_before_vector_matches(self):
+    def test_related_puts_word_matches_before_vector_matches(self):
         # Words find the exact term, vectors the same topic in other words; a source both find is listed once.
         page = '기초연구사업 안내 문단입니다. ' * 3
         words = [self.add_source(doc_id, pages=[page], title=f'연구 공고 {doc_id}') for doc_id in ('w1', 'w2')]
@@ -1469,6 +1469,11 @@ class ReviewFlowTests(TestCase):
         with self.assertNumQueries(6):
             found = related([TEXT], ['기초연구사업', '청년', '지원'], None, 1)
         self.assertEqual([(e['id'], e['source_id']) for e in found], [('E1', 'research')])
+
+    def test_related_matches_each_word_of_a_phrase_term(self):
+        # The issues step writes phrases; no source holds '기초연구사업신청보완' whole.
+        self.add_source('research', pages=['기초연구사업 신진연구자 지원'], title='연구 공고 안내')
+        self.assertEqual([e['source_id'] for e in related([TEXT], ['기초연구사업 신청 보완'], None, 1)], ['research'])
 
     def test_related_ranks_rarer_terms_first_and_caps_five(self):
         for doc_id, page in [('a1', '신진연구자'), ('a2', '신진연구자'), ('b1', '한국연구재단'), ('b2', '한국연구재단'), ('c1', '연구장비'), ('c2', '연구장비'),

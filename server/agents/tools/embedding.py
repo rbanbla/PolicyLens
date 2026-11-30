@@ -30,6 +30,8 @@ def _load():
     options.enable_cpu_mem_arena = False
     options.enable_mem_pattern = False
     options.intra_op_num_threads = 1
+    # x86 AVX2 int8 matmul (U8S8) saturates: server vectors had cosine 0.89 to the laptop's (2026-11-30). U8U8 is exact; ARM ignores the key.
+    options.add_session_config_entry('session.x64quantprecision', '1')
     _model = tokenizer, onnxruntime.InferenceSession(str(MODEL_DIR / 'model.onnx'), options, providers=['CPUExecutionProvider'])
 
 

@@ -8,7 +8,7 @@ from .chunks import literal, wants_chunks
 from .documents import clean
 
 MAX_EVIDENCE = 5
-WORD_FIRST = 3
+WORD_FIRST = 4  # 2026-11-30 eval_retrieval, 144 judged sources, recall/precision at 3, 4, 5: person's words .47/.69 .46/.67 .44/.63, model's terms .40/.57 .44/.61 .47/.65.
 CANDIDATES = 30
 MIN_SIMILARITY = 0.55  # 2026-11-30: the 5th-best chunk's median similarity was 0.576 and the 30th's 0.519; tune with eval_retrieval.
 EXCERPT, LEAD = 400, 100
@@ -30,7 +30,8 @@ def pattern(token):
 
 def related(upload, terms, as_of, start, issue=''):
     # Evidence for one issue. Word matching finds the exact words (휴학생, a programme's name), vector search the same rule in other words (원가구 for 부모 소득);
-    # the first WORD_FIRST come from words and vectors fill the rest (2026-11-30 eval_retrieval: recall 0.65 against 0.60 and 0.58 alone).
+    # the first WORD_FIRST come from words and vectors fill the rest. Five from words scored best on the model's terms, but the judged sources
+    # favour word matches (a source on the same programme counts), so one place stays with vectors.
     # Vectors only once the model is in memory on PostgreSQL; words alone otherwise (SQLite, tests, just after a restart).
     words = lexical(upload, terms, as_of, start)
     if not (embedding.enabled() and embedding.loaded()):
@@ -105,7 +106,8 @@ def lexical(upload, terms, as_of, start):
     # Evidence for one issue: sources that share a specific word with its search terms, rarest matches first.
     # shortcut: word matching cannot tell a rare off-topic word from an on-topic one (정성평가 in a bank rating vs 청년일경험),
     # and its matches take the first WORD_FIRST places in related(); rerun eval_retrieval if the issues step's search terms change.
-    words = list(dict.fromkeys(word for word in map(compact, terms) if len(word) > 1))
+    # The model often writes phrases ('청년월세 필수서류 보완') that no source holds whole, so each spaced word is matched on its own.
+    words = list(dict.fromkeys(word for word in map(compact, ' '.join(terms).split()) if len(word) > 1))
     base = Source.objects.all()
     if as_of:  # Evaluation must not read what happened later, or the opinions it is scored against.
         base = base.filter(published_on__lte=as_of, kind='policy')
