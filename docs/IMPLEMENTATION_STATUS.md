@@ -353,7 +353,7 @@ UI/UX 작업을 두 변경 위에서 하기 위해 `debate_test`에서 `merge-ma
 
 ### parity 수정과 검색어 나누기 (2026-11-30)
 
-**parity.** `embedding.py`가 세션에 `session.x64quantprecision=1`을 넣어, x86 AVX2에서도 포화가 없는 U8U8 곱셈을 쓴다. 서버와 같은 onnxruntime 1.32.0 리눅스 x86 빌드에 이 설정 키가 있음을 확인했고, ARM과 Rosetta x86에서는 벡터가 그대로다(코사인 1.0000). 서버에서의 효과는 배포 후 `embedding parity` 로그로 확인한다.
+**parity.** `embedding.py`가 세션에 `session.x64quantprecision=1`을 넣어, x86 AVX2에서도 포화가 없는 U8U8 곱셈을 쓴다. 서버와 같은 onnxruntime 1.32.0 리눅스 x86 빌드에 이 설정 키가 있음을 확인했고, ARM과 Rosetta x86에서는 벡터가 그대로다(코사인 1.0000). 배포(b621a50) 후 서버 로그의 `embedding parity`가 0.8916에서 1.0000이 되었고, 메모리는 210MB/512MB였다.
 
 **검색어 나누기.** 낱말 검색은 검색어를 띄어쓰기로 나눠 낱말마다 찾는다. 서비스 모델에게 쟁점 단계와 같은 검색어 지시문으로 정답 쟁점 20개의 검색어를 쓰게 했더니 100개 중 70개가 구절이었다(`retrieval_gold.jsonl`의 `model_terms`). 새로 나온 판단 전 자료 68개를 같은 기준으로 판단해 정답에 더했다(O 34개, 정답 모두 144개, 판단 안 된 자료 0개). 상위 5건 재현율/정밀도:
 
