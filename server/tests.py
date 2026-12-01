@@ -18,11 +18,12 @@ from .agents.progress import feedback_letters, pipeline_text, plain_text
 from .agents.schemas import report
 from .agents.runner import MAX_TOOL_ROUNDS
 from .agents.tools.documents import align_citations, check_quote
-from .agents.tools.personas import match_persona
+from .agents.tools.personas import facts, match_persona
 from .agents.tools.sources import new_research, read_source, search_sources
 from .agents.validation import validate_moderator, validate_report
 from .integrations import transport
 
+HINT = {'age_min': 19, 'age_max': 39, 'provinces': [], 'occupations': [], 'family_types': [], 'housing_types': [], 'situation': '월세를 내며 혼자 사는 청년'}
 TEXT = '임차인은 월세를 지원받는다. 임대인은 임대차 신고에 협조한다. 지자체는 지원 대상을 따로 정할 수 있다.'
 CITATION = {'page': 1, 'quote': '임차인은 월세를 지원받는다.'}
 
@@ -31,7 +32,7 @@ def role(name, basis='explicit'):
     return {'name': name, 'basis': basis, 'doc_role': '문서상 위치', 'gains': '얻는 것', 'burdens': '지는 부담',
             'goal': '지키려는 것', 'red_line': '양보하기 어려운 것',
             'impact': '정책의 의미', 'why_distinct': '이해가 다름', 'citation': CITATION,
-            'persona_hint': {'age_min': 19, 'age_max': 39, 'keywords': ['월세']}}
+            'persona_hint': HINT}
 
 
 ANALYSIS = {'document_type': '지원 공고', 'policy_field': '청년 주거', 'purpose': '월세 지원', 'applies_to': '청년',
@@ -478,7 +479,7 @@ class ReviewFlowTests(TestCase):
                 self.assertContains(page, '문서 분석 재시도')
 
     def test_persona_hint_age_range_is_checked(self):
-        bad = dict(ANALYSIS, roles=[{**role('임차인'), 'persona_hint': {'age_min': 40, 'age_max': 30, 'keywords': ['월세']}}, role('임대인')])
+        bad = dict(ANALYSIS, roles=[{**role('임차인'), 'persona_hint': {**HINT, 'age_min': 40, 'age_max': 30}}, role('임대인')])
         with patch('server.integrations.transport.call', return_value=response(bad)) as model:
             page = self.client.post('/', {'text': TEXT}, follow=True)
             self.assertEqual(model.call_count, 2)
@@ -525,8 +526,10 @@ class ReviewFlowTests(TestCase):
         model, _ = self.run_steps(run, 2)
         issues, opening = [data_of(call.args[0]) for call in model.call_args_list]
         self.assertEqual(issues['history'], [])
-        self.assertEqual([r['persona'] and r['persona']['uuid'] for r in issues['roles']], ['young', None, None])
-        self.assertEqual(opening['acting_role']['persona']['occupation'], '편의점 판매원')
+        self.assertEqual([r['persona'] and r['persona']['occupation'] for r in issues['roles']], ['편의점 판매원', None, None])
+        card = opening['acting_role']['persona']
+        self.assertEqual((card['occupation'], card['age_group']), ('편의점 판매원', '20대 후반'))
+        self.assertFalse({'persona', 'professional_persona', 'family_persona', 'district', 'province', 'uuid'} & set(card))  # Facts only, no region in a nationwide policy.
         self.assertNotIn('하늘', json.dumps(model.call_args_list[1].args[0], ensure_ascii=False))
         run.refresh_from_db()
         run.personas[0]['persona'] = '김하늘 씨는 예전에 저장된 인물입니다.'
@@ -548,14 +551,36 @@ class ReviewFlowTests(TestCase):
         validate_report(['담당자 홍길동 씨에게 제출한다.'], {'summary': 's', 'items': [{**ISSUE, 'reason': '홍길동 씨에게 내야 합니다.', 'citation': {'page': 1, 'quote': '담당자 홍길동 씨에게 제출한다.'}}]}, 'issues', [])
         self.assertEqual(run.analysis, ANALYSIS)  # The persona is kept apart from the extracted roles.
 
-    def test_persona_must_fit_age_and_a_keyword(self):
-        persona('old', 71, '하역 작업자', housing_type='월세')
-        persona('young', 25, '카페 직원', family_type='1인 가구', housing_type='월세')
-        hint = lambda *words: {'age_min': 19, 'age_max': 39, 'keywords': list(words)}
-        self.assertIsNone(match_persona(hint('하역')))
-        self.assertEqual(match_persona(hint('월세'))['uuid'], 'young')
-        self.assertIsNone(match_persona(hint('월세'), ['young']))
-        self.assertIsNone(match_persona(hint(' ')))
+    def test_persona_passes_the_filters_then_fits_the_situation(self):
+        persona('old', 71, '하역 작업자')
+        persona('seoul', 25, '무직', professional_persona='대학에서 공부하며 아르바이트를 합니다.')
+        persona('busan', 26, '무직', province='부산', family_type='부모와 동거', professional_persona='카페에서 일하며 자격증을 준비합니다.')
+        persona('clerk', 30, '지방행정 사무원')
+        hint = lambda **fields: {**HINT, 'situation': '아르바이트하는 대학생', **fields}
+        self.assertEqual(match_persona(hint(occupations=['행정 사무원']))['uuid'], 'clerk')  # A word inside the job title is enough.
+        self.assertIsNone(match_persona(hint(occupations=['하역'])))  # Age, job and region never loosen.
+        self.assertIsNone(match_persona(hint(occupations=['대학생'])))
+        self.assertEqual(match_persona(hint(provinces=['부산']))['uuid'], 'busan')
+        self.assertIsNone(match_persona(hint(provinces=['부산']), ['busan']))  # One person never speaks for two roles.
+        self.assertEqual(match_persona(hint(occupations=['무직'], family_types=['부모와 동거']))['uuid'], 'busan')
+        self.assertEqual(match_persona(hint(occupations=['무직'], family_types=['배우자와 거주']))['uuid'], 'seoul')  # Household loosens; the situation decides.
+        busan = match_persona(hint(provinces=['부산']))
+        self.assertEqual(facts(busan, True)['province'], '부산')
+        self.assertNotIn('province', facts(busan, False))
+
+    def test_the_most_typical_good_match_speaks_for_the_role(self):
+        persona('loud', 22, '판매원', family_type='부모와 동거', professional_persona='아르바이트하는 대학생, 대학생입니다.')
+        persona('typical', 23, '판매원', professional_persona='아르바이트를 합니다.')
+        persona('other', 24, '판매원', professional_persona='대학을 다닙니다.')
+        # The best text match lives with parents while the rest live alone, so the better of the other two is picked.
+        self.assertEqual(match_persona({**HINT, 'occupations': ['판매원'], 'situation': '아르바이트하는 대학생'})['uuid'], 'typical')
+
+    def test_dialect_endings_go_back_for_repair(self):
+        result = lambda reason: {'summary': 's', 'items': [{**ISSUE, 'reason': reason, 'citation': CITATION}]}
+        with self.assertRaisesMessage(ValueError, '표준어'):
+            validate_report([TEXT], result('지원이 늦으면 생활비가 모자란다 아이가.'), 'issues', [])
+        validate_report([TEXT], result('데이터 기준이 문서에 없습니다.'), 'issues', [])  # Inside a word it is not an ending.
+        validate_report([TEXT + ' 그라제.'], result('문서도 그라제.'), 'issues', [])  # Nor when the document says it.
 
     def test_load_personas_stores_a_sample(self):
         row = {'uuid': 'p1', 'persona': '요약', 'professional_persona': '직업', 'family_persona': '가족', 'sex': '남자', 'age': 30,

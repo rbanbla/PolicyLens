@@ -8,7 +8,7 @@ from .schemas import ANALYSIS, BASELINE_ITEMS, PRIORITY_ORDER, SOURCE_STAGES, mo
 from .planning import MIN_BEFORE_SKIP, last_speaker, next_stage, role_count
 from .memory.context import all_issues, assigned_claim, history, issue_of, numbered_steps, opener, pending_issue, reference_ids, spoken_roles
 from .tools.documents import align_citations, numbered_pages
-from .tools.personas import anonymized, match_personas
+from .tools.personas import facts, match_personas
 from .tools.notes import TOOLS as NOTE_TOOLS, note_issue
 from .tools.sources import TOOLS, check_sources, new_research, run_tool
 from .validation import validate_moderator, validate_phrases, validate_positions, validate_shape, validate_roles, validate_report
@@ -110,8 +110,9 @@ def uses_sources(run, stage):
 
 def role_card(run, role):
     # The persona is a synthetic person who stands in for the role; the role itself still comes from the document.
+    card = run.analysis['roles'][role]
     persona = run.personas[role] if role < len(run.personas) else None
-    return {**run.analysis['roles'][role], 'persona': persona and anonymized(dict(persona))}  # Runs made before names were deleted still never send one.
+    return {**card, 'persona': persona and facts(persona, bool(card['persona_hint'].get('provinces')))}  # Older runs' hints have no provinces, so no region.
 
 def stage_input(run, stage, role, context, targets):
     # The speaking role gets only its own card; the user's choice sets who opens the debate and otherwise reaches the final step alone.

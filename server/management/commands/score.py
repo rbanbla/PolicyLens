@@ -2,6 +2,7 @@ import json
 import re
 from django.conf import settings
 from django.core.management.base import BaseCommand
+from server.agents.validation import DIALECT
 
 
 def near(text, first, second, reach=300):
@@ -26,4 +27,5 @@ class Command(BaseCommand):
                 for name, text in ((run['arm'], final_text(run)), ('단일 프롬프트', run['baseline'])):
                     found = [item['issue_id'] for item in doc['issues'] if near(text, *item['match'])]
                     self.stdout.write(f'{doc["doc_id"]}\t{name}\t{len(found)}/{len(doc["issues"])}\t{",".join(found)}')
+                    self.stdout.write(f'{doc["doc_id"]}\t{name} 사투리 어미\t{len(DIALECT.findall(text))}')  # A persona's style leaking into the voice; should stay 0.
                 self.stdout.write(f'{doc["doc_id"]}\t{run["arm"]} 이해관계자\t{len(people)}/{len(doc["stakeholders"])}\t호출 {len(run["calls"])}회')

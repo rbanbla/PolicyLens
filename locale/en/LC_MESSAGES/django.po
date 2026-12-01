@@ -964,6 +964,9 @@ msgstr "For each issue, write one line for every role (0 to %(n)s), exactly one 
 msgid "사람 이름(○○ 씨)이나 특정 인물을 예로 들지 말고 역할 이름으로 다시 쓰세요."
 msgstr "Do not name a person (\"○○ 씨\") or use a specific individual as an example; rewrite it in the role's name."
 
+msgid "사투리 말투를 흉내 내지 말고 표준어로 다시 쓰세요."
+msgstr "Do not imitate a regional dialect; rewrite it in standard Korean."
+
 #, python-format
 msgid "원문: %(quote)s"
 msgstr "Source text: %(quote)s"

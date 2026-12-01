@@ -5,6 +5,8 @@ from .tools.documents import check_quote, clean
 
 HANZI = re.compile(r'[\u3400-\u9fff\uf900-\ufaff]')
 PERSON = re.compile(r'[가-힣]{2,4} 씨')  # "서준수 씨": a person's name, which the user must never see.
+# Regional sentence endings at a word's end: a persona's region leaking into the voice. A first list, not every dialect.
+DIALECT = re.compile(r'[가-힣]*(?:카이|데이|하이소|아이가|거든예|습니더|합니더|심더|아입니꺼|아니가|당께|그라제|했지예|하모)(?=[\s.,!?~…"\')]|$)')
 
 
 def validate_shape(value, schema):
@@ -55,6 +57,8 @@ def check_text(pages, result):
         raise ValueError(_('인용을 뺀 문장에는 한자를 쓰지 말고 한글로 다시 쓰세요.'))
     if set(PERSON.findall(text)) - set(PERSON.findall(source)):
         raise ValueError(_('사람 이름(○○ 씨)이나 특정 인물을 예로 들지 말고 역할 이름으로 다시 쓰세요.'))
+    if set(DIALECT.findall(text)) - set(DIALECT.findall(source)):
+        raise ValueError(_('사투리 말투를 흉내 내지 말고 표준어로 다시 쓰세요.'))
 
 
 def validate_report(pages, result, stage, targets):

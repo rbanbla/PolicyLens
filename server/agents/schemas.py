@@ -15,12 +15,19 @@ SOURCE_STAGES = ('debate', 'final')
 SIGNAL = enum(gettext_noop('이해 충돌'), gettext_noop('모호성'), gettext_noop('재량 집중'), gettext_noop('경계·배제'), gettext_noop('부담 전가'), gettext_noop('누락'))
 PRIORITY_ORDER = (gettext_noop('높음'), gettext_noop('중간'), gettext_noop('낮음'))
 PRIORITY = enum(*PRIORITY_ORDER)
+# Filters on the persona data's own values; an empty list filters nothing. situation ranks the people who pass them.
+PERSONA_HINT = obj({'age_min': {'type': 'integer'}, 'age_max': {'type': 'integer'},
+                    'provinces': array(enum('서울', '부산', '대구', '인천', '광주', '대전', '울산', '세종', '경기', '강원', '충청북', '충청남',
+                                            '전북', '전라남', '경상북', '경상남', '제주')),
+                    'occupations': array(TEXT), 'family_types': array(TEXT),
+                    'housing_types': array(enum('아파트', '단독주택', '다세대주택', '연립주택', '비주거용 건물 내 주택', '주택 이외의 거처')),
+                    'situation': TEXT})
 ANALYSIS = obj({
     'document_type': TEXT, 'policy_field': TEXT, 'purpose': TEXT, 'applies_to': TEXT, 'summary': TEXT,
     'status': enum('ok', 'insufficient'), 'selection_note': TEXT, 'other_stakeholders': array(TEXT),
     'roles': array(obj({'name': TEXT, 'basis': enum('explicit', 'implied'), 'doc_role': TEXT, 'gains': TEXT,
                         'burdens': TEXT, 'goal': TEXT, 'red_line': TEXT, 'impact': TEXT, 'why_distinct': TEXT, 'citation': CITATION,
-                        'persona_hint': obj({'age_min': {'type': 'integer'}, 'age_max': {'type': 'integer'}, 'keywords': array(TEXT)})})),
+                        'persona_hint': PERSONA_HINT})),
 })
 ITEM_FIELDS = {
     # low_relevance: role indices this clause barely touches; they get no turn on the issue.
