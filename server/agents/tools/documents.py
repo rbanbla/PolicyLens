@@ -4,6 +4,8 @@ from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 
 MIN_QUOTE = 6
+# Words that set money, eligibility or deadlines in a notice; the issues step reads every line holding one, notes and table rows included.
+STAKES = re.compile(r'환수|취소|중지|소멸|불가|제외|탈락|반환|감액|과태료|가산세|선정비율|순위|추첨|피부양자|부양자|잔여|지급 ?일정|기한|마감|중복')
 
 def read_pages(upload, text):
     if upload:
@@ -26,6 +28,21 @@ def read_pages(upload, text):
     if not ''.join(pages).strip() or sum(map(len, pages)) > 100000:
         raise ValueError(_('추출 가능한 본문을 10만 자 이내로 입력하세요. 이미지 PDF는 텍스트 변환이 필요합니다.'))
     return pages
+
+def flagged_lines(pages):
+    # PDF lines often split a sentence ('... 국토부 청년월세에 최종 선정될 경우,' / '기 지급된 ... 전액 환수'), so each flagged line comes with its neighbours.
+    found = []
+    for number, page in enumerate(pages, 1):
+        lines = [line.strip() for line in page.split('\n')]
+        keep = sorted({j for i, line in enumerate(lines) if len(line) >= 8 and STAKES.search(line) for j in (i - 1, i, i + 1) if 0 <= j < len(lines)})
+        passages = []
+        for j in keep:
+            if passages and j == passages[-1][-1] + 1:
+                passages[-1].append(j)
+            else:
+                passages.append([j])
+        found += [{'page': number, 'text': ' '.join(lines[j] for j in passage if lines[j])} for passage in passages]
+    return found
 
 def numbered_pages(pages):
     return [{'page': number, 'text': text} for number, text in enumerate(pages, 1)]

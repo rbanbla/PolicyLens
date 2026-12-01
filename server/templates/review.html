@@ -90,10 +90,6 @@
 <h2>{% trans '주의 조항' %}</h2>
 </div>
 <div id="review-steps" class="proposal-list">{% include 'review_steps.html' %}</div>
-{% if research %}<details class="source">
-<summary>{% blocktranslate with total=research|length %}에이전트가 서버 자료를 찾아본 기록 {{ total }}건{% endblocktranslate %}</summary>
-{% for entry in research %}<p>{% blocktranslate with label=entry.label input=entry.input found=entry.found %}{{ label }}: {{ input }} ({{ found }}건){% endblocktranslate %}</p>{% endfor %}
-</details>{% endif %}
 <div id="typing-message" class="final-wait" hidden>
 <span class="typing-dots">
 <i>
@@ -137,11 +133,7 @@
 <span class="subtle">{% trans '단일 프롬프트 답변과 비교해 평가할 수 있어요.' %}</span>
 <a class="secondary" href="{% url 'compare' run.pk %}">{% trans '두 결과 비교하기' %}</a>
 </div>{% endif %}
-{% if phase == 'proposal' %}{% for letter in letters %}<details class="glass version-details">
-<summary>{% blocktranslate with name=letter.name %}{{ name }}의 의견서{% endblocktranslate %}</summary>
-<pre>{{ letter.text }}</pre>
-<a class="text-link" href="{% url 'feedback' run.pk letter.index %}">{% trans '텍스트 파일로 내려받기' %} ↗</a>
-</details>{% endfor %}{% endif %}
+{% if phase == 'proposal' and complete and evidence %}{% include 'evidence.html' %}{% endif %}
 </div>
 </div>
 {% endif %}

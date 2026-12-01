@@ -15,12 +15,6 @@ ROLES = [('정책 수혜자', 'explicit', ['무직'], '부모 곁을 떠나 혼�
 SIGNALS = ['모호성', '재량 집중', '부담 전가']
 PRIORITIES = ['높음', '중간', '낮음']
 RESPONSES = ['반박', '제한', '수용']
-BASELINE = """## 더미 답변
-
-이 답변은 UI 확인용 더미 데이터예요.
-
-1. **지원 대상 기준** 문서에 세부 기준이 없어 신청 전에 확인이 필요해요.
-2. **신청 기한** 기한을 놓치면 다음 회차까지 기다려야 할 수 있어요."""
 
 
 def quotes(pages, count):
@@ -69,10 +63,11 @@ def issues(data):
         items.append({'issue': f'더미 쟁점 {number + 1}: 기준이 문서에 비어 있어요', 'signal': SIGNALS[number], 'priority': PRIORITIES[number],
                       'reason': '조항이 기준을 정하지 않아요. 누가 정하느냐에 따라 결과가 달라져요.',
                       'contested': '수혜자는 넓게 읽고, 집행 기관은 좁게 읽어요. 좁게 읽으면 수혜자가 빠질 수 있어요.',
-                      'question': '세부 기준은 언제 누가 정하나요?', 'low_relevance': low, 'citation': cites[number],
+                      'question': '세부 기준은 언제 누가 정하나요?', 'low_relevance': low, 'search_terms': ['청년월세', '중복 지원'], 'citation': cites[number], 'clause_id': f'c{number + 1}',
                       'positions': [{'role': role['index'], 'stance': f'이 조항은 {role["name"]}의 목표에 직접 닿지 않아요.' if role['index'] in low
                                      else f'{role["name"]} 입장에서 이 문구를 제게 맞게 읽어 주길 요구해요.'} for role in roles]})
-    return {'summary': '더미 데이터: 쟁점 세 개를 골랐어요.', 'items': items, 'excluded': ['시행일 조항은 자명해서 제외했어요.']}
+    clauses = [{'id': f'c{number + 1}', **cite, 'loses': '수혜자가 지원에서 빠질 수 있어요.'} for number, cite in enumerate(cites)]
+    return {'clauses': clauses, 'summary': '더미 데이터: 쟁점 세 개를 골랐어요.', 'items': items, 'excluded': ['시행일 조항은 자명해서 제외했어요.']}
 
 
 def moderator(payload, data):
@@ -81,7 +76,7 @@ def moderator(payload, data):
     if payload.get('tools') and not followup and not data['noted_issues']:
         # The first moderator call notes one clause, so the notes section has something to show.
         cite = quotes(pages_of(data), 4)[3]
-        arguments = {'issue': '더미 메모: 토론 중 새로 부딪힌 조항', 'reason': '앞선 발언이 이 조항과 함께 읽혀요.', **cite}
+        arguments = {'issue': '더미 메모: 토론 중 새로 부딪힌 조항', 'reason': '앞선 발언이 이 조항과 함께 읽혀요.', 'search_terms': ['청년월세', '임대차 신고'], **cite}
         return {'status': 'completed', 'output': [{'type': 'function_call', 'call_id': 'dummy-note', 'name': 'note_issue', 'arguments': json.dumps(arguments, ensure_ascii=False)}]}
     issue = next(item for item in data['issues'] if item['id'] == data['current_issue_id'])
     relevant = [role['index'] for role in data['roles'] if role['index'] not in issue.get('low_relevance', [])]
@@ -96,7 +91,7 @@ def moderator(payload, data):
                     'question': f'{name} 쪽은 앞 발언을 받아들이면 무엇을 잃나요?', 'shifted_by': 'none'})
 
 
-def debate(data):
+def debate(data, schema):
     name = data['acting_role']['name']
     claim = data['assigned_claims'][0]
     item = {'issue': f'{name}에게 불리한 읽기가 남아 있습니다', 'claim_summary': '앞 발언은 기준을 좁게 정하자는 주장입니다.',
@@ -104,7 +99,7 @@ def debate(data):
             'reason': f'더미 데이터입니다. 이 문구를 좁게 읽으면 {name} 쪽이 일정과 비용을 다시 짜야 합니다.',
             'request': f'{name}에게 적용될 기준을 시행 전에 알려 주십시오.',
             'condition': '기준이 미리 알려지면 받아들일 수 있고, 바뀐 뒤에 알리면 받아들일 수 없습니다.',
-            'citation': quotes(pages_of(data), 1)[0], 'target_ids': [target for target in claim.values() if target], 'sources': []}
+            'citation': quotes(pages_of(data), 1)[0], 'target_ids': [target for target in claim.values() if target], **cite(schema)}
     return {'summary': '더미 발언', 'items': [item]}
 
 
@@ -112,27 +107,29 @@ def final(data, schema):
     others = schema['items']['items']['properties']['other_role']['enum']
     targets = data['allowed_target_ids'][:1]
     items = []
-    for number, cite in enumerate(quotes(pages_of(data), 3)):
+    for number, quote in enumerate(quotes(pages_of(data), 3)):
         items.append({'issue': f'더미 주의 조항 {number + 1}: 기준이 비어 있어요', 'signal': SIGNALS[number], 'priority': PRIORITIES[number],
                       'reason': '더미 데이터예요. 문서가 세부 기준을 정하지 않아 담당 기관의 판단에 따라 결과가 달라질 수 있어요.',
-                      'impact': '기준이 좁게 정해지면 지원에서 빠질 수 있어요.', 'phrase': cite['quote'][:12].strip(),
+                      'impact': '기준이 좁게 정해지면 지원에서 빠질 수 있어요.', 'phrase': quote['quote'][:12].strip(),
                       'my_reading': '이 표현은 넓은 범위를 뜻해요. 그러면 지원 대상이 돼요.', 'other_role': others[number % len(others)],
                       'other_reading': '이 표현은 좁은 범위를 뜻해요. 그러면 지원에서 빠질 수 있어요.',
                       'check': '공고문에서 세부 기준과 기한을 확인하세요.', 'question': '세부 기준은 언제 공개되나요?',
-                      'uncertainty': '세부 기준이 문서에 없어요.', 'citation': cite, 'target_ids': targets, 'sources': []})
+                      'uncertainty': '세부 기준이 문서에 없어요.', 'citation': quote, 'target_ids': targets, **cite(schema)})
     return {'summary': '더미 데이터: 주의 조항을 정리했어요.', 'items': items}
 
 
-def formatted():
-    blank = {'phrase': '', 'my_reading': '', 'other_role': '', 'other_reading': '', 'check': '', 'question': '', 'uncertainty': ''}
-    return {'items': [{'issue': '지원 대상 기준', 'reason': '문서에 세부 기준이 없어요.', 'page': 0, 'quote': '', 'impact': '신청 전에 확인이 필요해요.', **blank},
-                      {'issue': '신청 기한', 'reason': '기한을 놓치면 다음 회차를 기다려야 해요.', 'page': 0, 'quote': '', 'impact': '지원이 늦어질 수 있어요.', **blank}]}
+def baseline(data):
+    # The single prompt fills the same fields as the final step, so the comparison screen shows both sides alike.
+    return {'items': [{'issue': f'더미 단일 답변 {number + 1}: 기준이 문서에 없어요', 'reason': '더미 데이터예요. 문서가 세부 기준을 정하지 않았어요.',
+                       'page': cite['page'], 'quote': cite['quote'], 'impact': '신청 전에 기준을 확인해야 해요.', 'phrase': cite['quote'][:12].strip(),
+                       'my_reading': '이 표현은 넓은 범위를 뜻해요. 그러면 지원 대상이 돼요.', 'other_role': '집행 기관',
+                       'other_reading': '이 표현은 좁은 범위를 뜻해요. 그러면 지원에서 빠질 수 있어요.', 'check': '공고문에서 세부 기준을 확인하세요.',
+                       'question': '세부 기준은 언제 공개되나요?', 'uncertainty': '세부 기준이 문서에 없어요.'}
+                      for number, cite in enumerate(quotes(pages_of(data), 2))]}
 
 
 def respond(payload):
     time.sleep(DELAY)
-    if 'text' not in payload:
-        return message(BASELINE)  # The single-prompt comparison arm asks for plain text.
     schema = payload['text']['format']['schema']['properties']
     body = payload['input']
     data = json.loads(body[0]['content'] if isinstance(body, list) else body)
@@ -140,13 +137,19 @@ def respond(payload):
         return message(analysis(data))
     if 'speaker' in schema:
         return moderator(payload, data)
-    if payload['text']['format']['name'] == 'baseline_items':
-        return message(formatted())
+    if payload['text']['format']['name'] == 'baseline':
+        return message(baseline(data))
     if 'excluded' in schema:
         return message(issues(data))
     if 'response' in schema['items']['items']['properties']:
-        return message(debate(data))
+        return message(debate(data, schema))
     return message(final(data, schema))
+
+
+def cite(schema):
+    # Cite the first evidence the server gave, when it gave any.
+    field = schema['items']['items']['properties'].get('evidence')
+    return {'evidence': [{'id': field['items']['properties']['id']['enum'][0], 'finding': '더미 데이터: 자료에서 확인한 내용이에요.'}]} if field else {}
 
 
 def latest_policies():

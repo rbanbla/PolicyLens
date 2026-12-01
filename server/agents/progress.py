@@ -77,7 +77,7 @@ def display_steps(run):
     steps = numbered_steps(run.steps)
     issues = numbered_issues(steps + added_issues(run))
     notes = issue_notes(run)
-    opened, previous = set(), None
+    opened, previous, known = set(), None, known_evidence(steps)
     for index, step in enumerate(steps):
         step['notes'] = [note for note in notes if note['step'] == index + 1]
         role, stage = step['role'], step['stage']
@@ -92,6 +92,7 @@ def display_steps(run):
         previous = issue or previous
         for item in step['result']['items']:
             item['references'] = [reference(run, steps, target) for target in item.get('target_ids', [])]
+            item['sources'] = resolved(item, known)
     return steps
 
 
@@ -120,32 +121,28 @@ def progress(run):
             'error': run.error}
 
 
-def source_lines(item):
-    return [_('참고 자료: %(title)s (%(version)s, %(page)s쪽) %(finding)s "%(quote)s"') % source
-            for source in item.get('sources', [])]
+DOCUMENT = ('source_id', 'kind', 'title', 'issuer', 'version', 'source_url')
 
 
-def research_log(run):
-    return [{'label': step_label(run, step['stage'], step['role']), **entry}
-            for step in run.steps for entry in step.get('research', [])]
+def known_evidence(steps):
+    return {e['id']: e for step in steps for e in step.get('evidence', [])}
 
 
-def feedback_letters(run):
-    # Assembled from stored debate fields so each letter costs no extra model call.
-    if not is_complete(run):
-        return []
-    letters = []
-    for index, role in enumerate(run.analysis['roles']):
-        lines = [_('정책 의견서: %(title)s') % {'title': run.title}, _('작성 입장: %(name)s') % {'name': role['name']},
-                 _('AI가 문서를 바탕으로 작성한 역할 검토 초안이며 실제 당사자의 의견이 아닙니다. 제출 전 확인하고 수정하세요. 쪽 번호는 파일의 쪽 순서입니다.'), '']
-        items = [item for step in run.steps if step['stage'] == 'debate' and step['role'] == index
-                 for item in step['result']['items']]
-        for number, item in enumerate(items, 1):
-            lines += [f'{number}. {item["issue"]}', _('입장: %(text)s') % {'text': _(item['response'])}, _('의견: %(text)s') % {'text': item['reason']},
-                      _('요청: %(text)s') % {'text': item['request']}, _('근거(%(page)s쪽): %(quote)s') % item['citation']]
-            lines += source_lines(item) + ['']
-        letters.append({'index': index, 'name': role['name'], 'text': '\n'.join(lines)})
-    return letters
+def resolved(item, known):
+    # A cited evidence number drawn the way older runs stored their copied sources, so one template shows both.
+    return item.get('sources') or [{**known[ref['id']], 'quote': known[ref['id']]['excerpt'], 'finding': ref['finding']}
+                                   for ref in item.get('evidence', []) if ref['id'] in known]
+
+
+def evidence(run):
+    # Page 5: only the documents the agents cited, in the order first cited, each with who cited it and what they found.
+    documents, known = {}, known_evidence(run.steps)
+    for step in run.steps:
+        label = step_label(run, step['stage'], step['role'])
+        for item in step['result']['items']:
+            for source in resolved(item, known):
+                documents.setdefault(source['source_id'], {**{key: source.get(key, '') for key in DOCUMENT}, 'cites': []})['cites'].append({'label': label, **source})
+    return list(documents.values())
 
 
 def plain_text(text):
@@ -175,7 +172,7 @@ def caution_text(items):
                 # The other reading carries the name of the role who reads it that way.
                 values = {'text': item[key], 'name': item.get('other_role', '').strip() or _('상대')}
                 lines.append((label or _('%(name)s의 해석: %(text)s')) % values)
-        lines += source_lines(item) + ['']
+        lines.append('')  # No server-source lines: only PolicyLens has them, so they would give its side away. Page 5 shows them.
     return '\n'.join(lines)
 
 

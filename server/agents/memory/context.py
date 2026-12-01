@@ -15,7 +15,7 @@ def numbered_steps(steps):
 
 def added_issues(run):
     # Notes the user added to the debate, as one issues entry after the steps; they are debated in the order they were added.
-    items = [{'id': f'note-{note.pk}', 'issue': note.issue, 'reason': note.reason, 'citation': {'page': note.page, 'quote': note.quote}}
+    items = [{'id': f'note-{note.pk}', 'issue': note.issue, 'reason': note.reason, 'citation': {'page': note.page, 'quote': note.quote}, 'search_terms': note.search_terms}
              for note in run.notes.filter(added_at__isnull=False).order_by('added_at', 'pk')]
     return [{'stage': 'added_issues', 'role': None, 'result': {'summary': '사용자가 토론에 추가한 쟁점 메모', 'items': items}}] if items else []
 

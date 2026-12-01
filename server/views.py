@@ -1,7 +1,7 @@
 from pathlib import Path
 from django.core.cache import cache
 from django.db import transaction, OperationalError
-from django.http import Http404, HttpResponse, JsonResponse
+from django.http import JsonResponse
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import translation
@@ -11,7 +11,7 @@ from django.views.decorators.http import require_POST, require_GET
 from .models import ReviewRun
 from .agents.runner import add_note, analyze, advance, baseline, create_run, skip_issue
 from .agents.planning import ORDER, next_phase, role_count
-from .agents.progress import progress, baseline_text, current_issue, display_steps, feedback_letters, is_complete, issue_cards, issue_notes, new_issues, pipeline_text, research_log
+from .agents.progress import progress, baseline_text, current_issue, display_steps, evidence, is_complete, issue_cards, issue_notes, new_issues, pipeline_text
 from .agents.tools.documents import read_pages
 from .integrations.policy_suggest import newest_youth_policies
 from .integrations.transport import dummy_mode
@@ -36,6 +36,11 @@ def latest_policies():
         policies = newest_youth_policies()
         cache.set(key, policies, 30 * 60)
     return policies
+
+
+def healthz(request):
+    # The platform probe may send any Host header, so this must not touch request.get_host() or the DB.
+    return JsonResponse({'ok': True})
 
 
 @require_GET
@@ -94,7 +99,8 @@ def review_page(request, run, error='', status=200):
     context = {
         'phase': page,
         'phase_done': page == 'summary' or ORDER.index(page) < reached, 'phase_ready': page == 'summary' or ORDER.index(page) <= reached,
-        'display_steps': steps, 'issues': issue_cards(run, steps), 'current': current_issue(run), 'new_issues': new_issues(steps), 'notes': issue_notes(run), 'letters': feedback_letters(run), 'research': research_log(run),
+        'display_steps': steps, 'issues': issue_cards(run, steps), 'current': current_issue(run), 'new_issues': new_issues(steps), 'notes': issue_notes(run),
+        'evidence': evidence(run),
         'form_error': error, 'run': run, 'complete': is_complete(run),
         'starting': request.GET.get('start') == '1',  # Just picked a role: the issue step starts at once, so its wait screen shows from the first paint.
         'selected': run.analysis['roles'][run.selected_role]['name'] if run.selected_role is not None else '',
@@ -199,16 +205,6 @@ def retry_analysis(request, pk):
         if ReviewRun.objects.filter(pk=run.pk, analysis={}).update(error=''):
             attempt(run, analyze)
     return redirect('review', pk=pk)
-
-
-@require_GET
-def feedback(request, pk, role):
-    letters = feedback_letters(owned(request, pk))
-    if role >= len(letters):
-        raise Http404
-    response = HttpResponse(letters[role]['text'], content_type='text/plain; charset=utf-8')
-    response['Content-Disposition'] = f'attachment; filename="policylens-feedback-{pk}-{role + 1}.txt"'
-    return response
 
 
 def compare_page(request, run, error='', status=200):
