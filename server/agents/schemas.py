@@ -39,24 +39,29 @@ BASELINE_ITEMS = obj({'items': array(obj({'issue': TEXT, 'reason': TEXT, 'page':
                                           'uncertainty': TEXT}))})
 
 
-def report(stage, targets, others=(), evidence_ids=()):
+def report(stage, others=(), evidence_ids=()):
     fields = {**ITEM_FIELDS[stage], 'citation': CITATION}
     if stage == 'final':
         fields['other_role'] = enum(*others)  # Another role's name, never the user's own.
     if stage == 'issues':
         fields['positions'] = array(obj({'role': {'type': 'integer'}, 'stance': TEXT}))  # Each role's one-line opening position.
+        fields['clause_id'] = TEXT  # The scanned clause this issue is about.
     else:
-        fields['target_ids'] = array(enum(*targets) if targets else TEXT)
-    if evidence_ids:  # Cited by the number the server gave; the server keeps the passage itself.
+        # Statement IDs are checked by the server, not listed here: the schema heads the model server's prompt cache, and a list
+        # that grows every turn left debate and moderator calls uncached (2026-12-01: one more value, 0 of 10,553 tokens cached).
+        fields['target_ids'] = array(TEXT)
+    if evidence_ids:  # Cited by the number the server gave; the server keeps the passage itself. Fixed for every turn on one issue.
         fields['evidence'] = array(obj({'id': enum(*evidence_ids), 'finding': TEXT}))
-    top = {'summary': TEXT, 'items': array(obj(fields))}
+    # The issues step first lists every clause that sets money, eligibility, duties or deadlines, then picks from that list;
+    # the list comes before the items so the model writes it first. The final step reads it for clauses the debate left out.
+    top = {'clauses': array(obj({'id': TEXT, 'page': {'type': 'integer'}, 'quote': TEXT, 'loses': TEXT}))} if stage == 'issues' else {}
+    top |= {'summary': TEXT, 'items': array(obj(fields))}
     if stage == 'issues':
         top['excluded'] = array(TEXT)
     return obj(top)
 
 
-def moderator(statements=()):
-    # Within the issue the server picked, the moderator closes it or names the next speaker; new issues go to the note tool.
-    # shifted_by: the statement on this issue that moves a cost onto a low-relevance role, which is the only way to call that role.
-    return obj({'summary': TEXT, 'close': {'type': 'boolean'}, 'speaker': {'type': 'integer'}, 'question': TEXT,
-                'shifted_by': enum('none', *statements)})
+# Within the issue the server picked, the moderator closes it or names the next speaker; new issues go to the note tool.
+# shifted_by: the statement on this issue that moves a cost onto a low-relevance role, which is the only way to call that role.
+# It is plain text for the same cache reason as target_ids; validate_moderator checks it when it calls such a role.
+MODERATOR = obj({'summary': TEXT, 'close': {'type': 'boolean'}, 'speaker': {'type': 'integer'}, 'question': TEXT, 'shifted_by': TEXT})

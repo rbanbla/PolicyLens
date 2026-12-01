@@ -36,7 +36,13 @@ def related(upload, terms, as_of, start, issue=''):
     words = lexical(upload, terms, as_of, start)
     if not (embedding.enabled() and embedding.loaded()):
         return words
-    vectors = nearest(upload, f"{issue} {' '.join(terms)}".strip(), as_of, start, terms)
+    vector = literal(embedding.encode([f"{issue} {' '.join(terms)}".strip()])[0])
+    vectors = nearest(upload, vector, as_of, start, terms)
+    # A source words found shows its chunk nearest the issue, not the first place a search word appears
+    # (run 14: an issue on 노무제공자 got a news lead on heatwaves, while the same news covered 노무제공자 insurance further down).
+    clauses = nearest_chunks(vector, [e['source_id'] for e in words])
+    words = [{**e, 'page': clauses[e['source_id']].page, 'excerpt': clause_text(clauses[e['source_id']])[:EXCERPT]} if e['source_id'] in clauses else e
+             for e in words]
     merged = []
     for e in words[:WORD_FIRST] + vectors + words[WORD_FIRST:]:
         if e['source_id'] not in {m['source_id'] for m in merged}:
@@ -68,9 +74,26 @@ def evidence_of(number, source, page, excerpt, first=''):
             'source_url': source.source_url, 'excerpt': excerpt[:EXCERPT], 'edition': other_edition(source, first)}
 
 
-def nearest(upload, query, as_of, start, terms=()):
-    # pgvector compares the query with every chunk; tens of thousands of halfvec rows need no index.
-    vector = literal(embedding.encode([query])[0])
+def clause_text(chunk):
+    # A chunk is about 180 characters; the next one on the page (or the one before) gives the model the context the old 400-character excerpt had.
+    neighbour = Chunk.objects.filter(source_id=chunk.source_id, page=chunk.page, order__in=(chunk.order + 1, chunk.order - 1)).order_by('-order').first()
+    return f'{chunk.text}\n\n{neighbour.text}' if neighbour and neighbour.order > chunk.order else f'{neighbour.text}\n\n{chunk.text}' if neighbour else chunk.text
+
+
+def nearest_chunks(vector, doc_ids):
+    # The chunk of each given source nearest the query; a source without embedded chunks is left out.
+    if not doc_ids:
+        return {}
+    with connection.cursor() as cursor:
+        cursor.execute('SELECT DISTINCT ON (c.source_id) s.doc_id, c.id FROM server_chunk c JOIN server_source s ON s.id = c.source_id '
+                       'WHERE s.doc_id = ANY(%s) AND c.embedding IS NOT NULL ORDER BY c.source_id, c.embedding <=> %s::halfvec', [list(doc_ids), vector])
+        pairs = cursor.fetchall()
+    chunks = Chunk.objects.in_bulk([pk for _, pk in pairs])
+    return {doc_id: chunks[pk] for doc_id, pk in pairs}
+
+
+def nearest(upload, vector, as_of, start, terms=()):
+    # pgvector compares the query vector (a literal()) with every chunk; tens of thousands of halfvec rows need no index.
     # The best chunk of each source first, so one long document (or the uploaded one) cannot fill every candidate.
     # Words find the programme, meaning finds the clause: each search term in a source's title adds TITLE_BONUS to its similarity.
     # The titles are matched once per source, after its best chunk is picked (per chunk took 64 ms against 24 ms, 2026-11-30).
@@ -93,10 +116,7 @@ def nearest(upload, query, as_of, start, terms=()):
         if source_id in seen or headline in seen or own_document(source, own, first):
             continue
         seen |= {source_id, headline}
-        # A chunk is about 180 characters; the next one on the page (or the one before) gives the model the context the old 400-character excerpt had.
-        neighbour = Chunk.objects.filter(source_id=source_id, page=chunk.page, order__in=(chunk.order + 1, chunk.order - 1)).order_by('-order').first()
-        text = f'{chunk.text}\n\n{neighbour.text}' if neighbour and neighbour.order > chunk.order else f'{neighbour.text}\n\n{chunk.text}' if neighbour else chunk.text
-        evidence.append(evidence_of(start + len(evidence), source, chunk.page, text, first))
+        evidence.append(evidence_of(start + len(evidence), source, chunk.page, clause_text(chunk), first))
         if len(evidence) == MAX_EVIDENCE:
             break
     return evidence
@@ -144,8 +164,11 @@ def lexical(upload, terms, as_of, start):
         scored.sort(key=lambda hit: -hit[0])
     evidence = []
     for number, (_, source, found) in enumerate(scored[:MAX_EVIDENCE]):
-        page, text = max(enumerate(source.pages, 1), key=lambda pair: sum(1 for word in found if pattern(word).search(pair[1])))
-        at = min((match.start() for word in found if (match := pattern(word).search(text))), default=0)
+        # The rare words place the excerpt: a common one ('지원', in 4,304 of 6,223 sources) sits in almost every headline and would open it there.
+        specific = [word for word in found if word in rare]
+        count = lambda text, words: sum(1 for word in words if pattern(word).search(text))
+        page, text = max(enumerate(source.pages, 1), key=lambda pair: (count(pair[1], specific), count(pair[1], found)))
+        at = min((match.start() for word in specific if (match := pattern(word).search(text))), default=0)
         opening = max(0, at - LEAD)
         evidence.append(evidence_of(start + number, source, page, text[opening:opening + EXCERPT], first))
     return evidence

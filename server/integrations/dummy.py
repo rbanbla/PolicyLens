@@ -62,10 +62,11 @@ def issues(data):
         items.append({'issue': f'더미 쟁점 {number + 1}: 기준이 문서에 비어 있어요', 'signal': SIGNALS[number], 'priority': PRIORITIES[number],
                       'reason': '조항이 기준을 정하지 않아요. 누가 정하느냐에 따라 결과가 달라져요.',
                       'contested': '수혜자는 넓게 읽고, 집행 기관은 좁게 읽어요. 좁게 읽으면 수혜자가 빠질 수 있어요.',
-                      'question': '세부 기준은 언제 누가 정하나요?', 'low_relevance': low, 'search_terms': ['청년월세', '중복 지원'], 'citation': cites[number],
+                      'question': '세부 기준은 언제 누가 정하나요?', 'low_relevance': low, 'search_terms': ['청년월세', '중복 지원'], 'citation': cites[number], 'clause_id': f'c{number + 1}',
                       'positions': [{'role': role['index'], 'stance': f'이 조항은 {role["name"]}의 목표에 직접 닿지 않아요.' if role['index'] in low
                                      else f'{role["name"]} 입장에서 이 문구를 제게 맞게 읽어 주길 요구해요.'} for role in roles]})
-    return {'summary': '더미 데이터: 쟁점 세 개를 골랐어요.', 'items': items, 'excluded': ['시행일 조항은 자명해서 제외했어요.']}
+    clauses = [{'id': f'c{number + 1}', **cite, 'loses': '수혜자가 지원에서 빠질 수 있어요.'} for number, cite in enumerate(cites)]
+    return {'clauses': clauses, 'summary': '더미 데이터: 쟁점 세 개를 골랐어요.', 'items': items, 'excluded': ['시행일 조항은 자명해서 제외했어요.']}
 
 
 def moderator(payload, data):

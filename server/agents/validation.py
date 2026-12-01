@@ -106,6 +106,16 @@ def validate_positions(result, count):
     validate_relevance(result['items'], count)
 
 
+def keep_found_clauses(pages, result):
+    # Each issue must come from the scanned clauses; a scanned clause whose quote is not in the document is dropped rather than failing the step.
+    listed = {clause['id'] for clause in result['clauses']}
+    missing = [item['clause_id'] for item in result['items'] if item['clause_id'] not in listed]
+    if missing:
+        raise ValueError(_('쟁점은 clauses에 적은 조항에서 고르고 그 id를 clause_id에 쓰세요: %(ids)s') % {'ids': ', '.join(missing)})
+    texts = [clean(page) for page in pages]
+    result['clauses'] = [clause for clause in result['clauses'] if clean(clause['quote']) and any(clean(clause['quote']) in text for text in texts)]
+
+
 def align_phrases(result):
     # The disputed words must be the clause's own words, so both readings are about the same text.
     # A paraphrase is cut back to the longest stretch it shares with the quote instead of failing the final step.

@@ -4,15 +4,15 @@ import time
 from django.conf import settings
 from django.utils import timezone
 from django.utils.translation import gettext
-from .schemas import ANALYSIS, BASELINE_ITEMS, PRIORITY_ORDER, SOURCE_STAGES, moderator, report
+from .schemas import ANALYSIS, BASELINE_ITEMS, MODERATOR, PRIORITY_ORDER, SOURCE_STAGES, report
 from .planning import MIN_BEFORE_SKIP, last_speaker, next_stage, role_count
 from .memory.context import all_issues, assigned_claim, history, issue_of, numbered_steps, opener, pending_issue, reference_ids, spoken_roles
-from .tools.documents import align_citations, numbered_pages
+from .tools.documents import align_citations, flagged_lines, numbered_pages
 from .tools import embedding
 from .tools.personas import anonymized, match_personas
 from .tools.notes import TOOLS as NOTE_TOOLS, note_issue
 from .tools.sources import related
-from .validation import align_phrases, validate_moderator, validate_positions, validate_shape, validate_roles, validate_report
+from .validation import align_phrases, keep_found_clauses, validate_moderator, validate_positions, validate_shape, validate_roles, validate_report
 from ..integrations import transport
 from ..models import IssueNote, ReviewRun, Source
 
@@ -120,7 +120,7 @@ def role_card(run, role):
     return {**run.analysis['roles'][role], 'persona': persona and anonymized(dict(persona))}  # Runs made before names were deleted still never send one.
 
 def stage_input(run, stage, role, context, targets):
-    # The speaking role gets only its own card; the user's choice sets who opens the debate and otherwise reaches the final step alone.
+    # The speaking role gets only its own card and never learns the user's choice; the issues step, the moderator and the final step are told it.
     data = {'pages': numbered_pages(run.pages), 'history': context, 'allowed_target_ids': targets}
     if role is None:
         data['roles'] = [{'index': index, **role_card(run, index)} for index in range(role_count(run))]
@@ -175,6 +175,9 @@ def advance(run):
     context = history(run, stage)
     targets = reference_ids(context, stage, None)
     data = stage_input(run, stage, None, context, targets)
+    if stage == 'issues':
+        data['flagged_lines'] = flagged_lines(run.pages)  # The server's own scan, so clauses in notes and tables are not skimmed past.
+        data['user_role'] = role_card(run, run.selected_role)  # The debate exists to show the user what to watch for.
     evidence = uses_sources(run, stage)
     cited = cited_evidence(run) if evidence else []
     if evidence:
@@ -183,10 +186,11 @@ def advance(run):
         validate_report(run.pages, output, stage, targets)
         if stage == 'issues':
             validate_positions(output, role_count(run))
+            keep_found_clauses(run.pages, output)
         if stage == 'final':
             align_phrases(output)
     others = [role['name'] for index, role in enumerate(run.analysis['roles']) if index != run.selected_role]
-    result = generate(run, stage, data, report(stage, targets, others, [e['id'] for e in cited]), check, evidence)
+    result = generate(run, stage, data, report(stage, others, [e['id'] for e in cited]), check, evidence)
     result['items'].sort(key=lambda item: PRIORITY_ORDER.index(item['priority']))
     save_step(run, {'stage': stage, 'role': None, 'result': result, **({'evidence': cited} if evidence else {})})
 
@@ -204,11 +208,11 @@ def moderate(run, context, issue, notes):
     spoken = spoken_roles(context, issue['id'])
     data = {'pages': numbered_pages(run.pages), 'roles': [{'index': index, **role_card(run, index)} for index in range(count)],
             'history': context, 'issues': all_issues(context), 'current_issue_id': issue['id'], 'spoken_roles': spoken,
-            'last_speaker': last, 'noted_issues': list(notes)}
+            'last_speaker': last, 'noted_issues': list(notes), 'user_role_index': run.selected_role}
     low = issue.get('low_relevance', [])
     statements = {step['result']['items'][0]['id']: step['role'] for step in context
                   if step['stage'] == 'debate' and 'moderator' in step and issue_of(step) == issue['id']}
-    return generate(run, 'moderator', data, moderator(list(statements)),
+    return generate(run, 'moderator', data, MODERATOR,
                     lambda output: validate_moderator(run.pages, output, count, last, low, spoken, statements), notes=notes)
 
 def debate(run):
@@ -248,7 +252,7 @@ def debate(run):
         for item in output['items']:
             item['target_ids'] = list(dict.fromkeys(required + item['target_ids']))
         validate_report(run.pages, output, 'debate', targets)
-    result = generate(run, 'debate', data, report('debate', targets, evidence_ids=[e['id'] for e in found]), check, evidence, role)
+    result = generate(run, 'debate', data, report('debate', evidence_ids=[e['id'] for e in found]), check, evidence, role)
     save_step(run, {'stage': 'debate', 'role': role, 'result': result, 'moderator': decision, **({'evidence': found, 'search': search} if search else {})})
     save_notes(run, notes, len(run.steps))
 

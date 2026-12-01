@@ -2,6 +2,7 @@ import json
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from server.agents.tools import embedding, sources
+from server.agents.tools.chunks import literal
 from server.models import Source
 
 
@@ -40,7 +41,8 @@ class Command(BaseCommand):
             for threshold in min_similarity or [sources.MIN_SIMILARITY]:
                 sources.MIN_SIMILARITY = threshold
                 for key, label in kinds:
-                    results[f'벡터 검색 {threshold}{label}'] = [ids(sources.nearest(upload, f"{row['issue']} {' '.join(row[key])}", None, 1, row[key])) for upload, row in zip(uploads, gold)]
+                    results[f'벡터 검색 {threshold}{label}'] = [ids(sources.nearest(upload, literal(embedding.encode([f"{row['issue']} {' '.join(row[key])}"])[0]), None, 1, row[key]))
+                                                            for upload, row in zip(uploads, gold)]
                     results[f'섞은 검색 {threshold}{label}'] = [ids(sources.related(upload, row[key], None, 1, issue=row['issue'])) for upload, row in zip(uploads, gold)]
         for name, found in results.items():
             hits = sum(hit_at_5(f, row['relevant']) for f, row in zip(found, gold))

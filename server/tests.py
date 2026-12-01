@@ -24,13 +24,13 @@ from .agents.planning import next_phase, next_stage
 from .agents.progress import evidence, pipeline_text, plain_text
 from .agents.schemas import BASELINE_ITEMS, report
 from .agents.runner import MAX_TOOL_ROUNDS, for_model
-from .agents.tools.documents import align_citations, check_quote
+from .agents.tools.documents import align_citations, check_quote, flagged_lines
 from . import background
 from .agents.tools import embedding
 from .agents.tools.chunks import CHUNK_CHARS, fill_missing, replace_chunks, split, youth_related
 from .agents.tools.personas import match_persona
 from .agents.tools.sources import compact, other_edition, related
-from .agents.validation import align_phrases, validate_moderator, validate_report
+from .agents.validation import align_phrases, keep_found_clauses, validate_moderator, validate_report
 from .integrations import transport
 from .integrations.policy_suggest import briefing_text, newest_youth_policies
 
@@ -49,7 +49,8 @@ ANALYSIS = {'document_type': '지원 공고', 'policy_field': '청년 주거', '
             'summary': '월세 지원 정책', 'status': 'ok', 'selection_note': '수혜자·부담자·집행자',
             'other_stakeholders': [], 'roles': [role('임차인'), role('임대인', 'implied'), role('지자체')]}
 TWO_ROLES = dict(ANALYSIS, roles=ANALYSIS['roles'][:2])
-ISSUE = {'issue': '지원 대상 기준', 'signal': '재량 집중', 'priority': '높음', 'reason': '결정권 집중', 'contested': '입장 차이 내용', 'question': '기준은 무엇인가?', 'low_relevance': [], 'search_terms': ['기초연구사업']}
+ISSUE = {'issue': '지원 대상 기준', 'signal': '재량 집중', 'priority': '높음', 'reason': '결정권 집중', 'contested': '입장 차이 내용', 'question': '기준은 무엇인가?', 'low_relevance': [], 'search_terms': ['기초연구사업'], 'clause_id': 'c1'}
+CLAUSES = [{'id': 'c1', 'page': 1, 'quote': '임차인은 월세를 지원받는다.', 'loses': '임차인이 지원에서 빠질 수 있다.'}]  # The issues step's scan.
 
 
 def positions(count):
@@ -123,7 +124,7 @@ def result_for(payload, issues=1):
             item['evidence'] = [{'id': fields['evidence']['items']['properties']['id']['enum'][0], 'finding': '자료에서 확인한 내용'}]
         return {'summary': '검토 완료', 'items': [item]}
     items = [{**item, 'issue': item['issue'] if n == 1 else f'다른 쟁점 {n}', 'positions': positions(len(data['roles']))} for n in range(1, issues + 1)]
-    return {'summary': '검토 완료', 'items': items, 'excluded': ['시행일은 자명해 제외했다.']}
+    return {'summary': '검토 완료', 'items': items, 'clauses': CLAUSES, 'excluded': ['시행일은 자명해 제외했다.']}
 
 
 def baseline_item(issue):
@@ -200,6 +201,24 @@ class PhraseTests(SimpleTestCase):
     def test_background_logs_reach_the_container_log(self):
         import logging
         self.assertTrue(logging.getLogger('server.background').isEnabledFor(logging.INFO))
+
+
+
+class ClauseScanTests(SimpleTestCase):
+    def test_flagged_lines_join_the_lines_around_a_split_sentence(self):
+        # PDF text breaks a note across lines; the line before a stake word often holds its condition.
+        page = '1. 지원 내용\n월 20만원씩 지급\n※ 국토부 청년월세에 최종 선정될 경우,\n기 지급된 지원금 전액 환수\n문의는 다산콜센터\n\n4. 신청 방법 안내'
+        self.assertEqual(flagged_lines(['표지 쪽입니다', page]),
+                         [{'page': 2, 'text': '※ 국토부 청년월세에 최종 선정될 경우, 기 지급된 지원금 전액 환수 문의는 다산콜센터'}])
+
+    def test_issues_come_from_the_scan_and_unfound_clauses_drop(self):
+        clauses = [{'id': 'c1', 'page': 1, 'quote': '임차인은 월세를 지원받는다.', 'loses': '빠질 수 있다'},
+                   {'id': 'c2', 'page': 1, 'quote': '문서에 없는 문장이에요', 'loses': '빠질 수 있다'}]
+        result = {'clauses': clauses, 'items': [{'clause_id': 'c1'}]}
+        keep_found_clauses([TEXT], result)
+        self.assertEqual([clause['id'] for clause in result['clauses']], ['c1'])
+        with self.assertRaisesRegex(ValueError, 'c9'):
+            keep_found_clauses([TEXT], {'clauses': clauses, 'items': [{'clause_id': 'c9'}]})
 
 
 class PlanTests(SimpleTestCase):
@@ -400,6 +419,20 @@ class ReviewFlowTests(TestCase):
         self.assertIn('직전 발언자', data_of(model.call_args_list[1].args[0])['validation_error'])
         self.assertNotIn('selected_role', data_of(model.call_args_list[0].args[0]))
 
+    def test_unknown_target_id_is_repaired_once(self):
+        # The schema does not list the IDs (a schema that changes every turn breaks the prompt cache), so the server's check is the guard.
+        run = self.create_run()
+        self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
+        self.run_steps(run, 2)
+        turn = {'summary': 's', 'close': False, 'speaker': 2, 'question': 'q', 'shifted_by': 'none'}
+        stray = {'summary': 's', 'items': [{**ITEMS['debate'], 'citation': CITATION, 'target_ids': ['s1-i1', 's2-i1', 's9-i1']}]}
+        debate = {'summary': 's', 'items': [{**ITEMS['debate'], 'citation': CITATION, 'target_ids': ['s1-i1', 's2-i1']}]}
+        with patch('server.integrations.transport.call', side_effect=[response(turn), response(stray), response(debate)]) as model:
+            self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '2'})
+        run.refresh_from_db()
+        self.assertEqual((run.error, len(run.steps)), ('', 3))
+        self.assertIn('참조할 수 없는 발언 ID', data_of(model.call_args_list[2].args[0])['validation_error'])
+
     def test_moderator_calls_a_low_relevance_role_over_the_statement_that_shifts_a_cost(self):
         run = self.create_run()
         self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
@@ -409,9 +442,6 @@ class ReviewFlowTests(TestCase):
                 result['items'][0]['low_relevance'] = [2]
                 return response(result)
             if stage_of(payload) == 'moderator':
-                data = data_of(payload)
-                enum = payload['text']['format']['schema']['properties']['shifted_by']['enum']
-                self.assertEqual(enum, ['none', 's2-i1'])  # Only this issue's statements can be named.
                 return response({'summary': 's', 'close': False, 'speaker': 2, 'question': '임차인 발언대로면 지자체 업무가 늘어요. 답해 주세요.', 'shifted_by': 's2-i1'})
             return response(result)
         self.run_steps(run, 3, reply)
@@ -645,7 +675,8 @@ class ReviewFlowTests(TestCase):
         self.assertEqual(opened.call_count, 2)
         self.assertEqual(list(Persona.objects.values_list('uuid', 'age', 'occupation')), [('p1', 30, '사무원')])
 
-    def test_role_agents_do_not_learn_user_choice(self):
+    def test_speaking_roles_do_not_learn_user_choice(self):
+        # The issues step and the moderator steer the debate to what the user must watch; the speakers argue from their own cards alone.
         run = self.create_run()
         self.client.post(f'/reviews/{run.pk}/select/', {'role': '2'})
         model, _ = self.run_steps(run, 7)
@@ -653,8 +684,10 @@ class ReviewFlowTests(TestCase):
         for stage, data in calls:
             with self.subTest(stage=stage):
                 self.assertNotIn('selected_role', data)
-                self.assertEqual('user_role' in data, stage == 'final')
+                self.assertEqual('user_role' in data, stage in ('issues', 'final'))
+                self.assertEqual('user_role_index' in data, stage == 'moderator')
                 self.assertEqual('acting_role' in data, stage == 'debate')
+        self.assertEqual(calls[0][1]['user_role']['name'], '지자체')
         debate = [data for stage, data in calls if stage == 'debate']
         self.assertEqual([data['acting_role']['name'] for data in debate], ['지자체', '임차인', '임대인'])
         self.assertEqual(calls[-1][1]['user_role']['name'], '지자체')
@@ -678,7 +711,7 @@ class ReviewFlowTests(TestCase):
         run = self.create_run()
         self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
         item = lambda stage, **extra: {**ITEMS[stage], 'citation': CITATION, **extra}
-        four = {'summary': 's', 'items': [item('issues')] * 4, 'excluded': ['x']}
+        four = {'summary': 's', 'items': [item('issues')] * 4, 'clauses': CLAUSES, 'excluded': ['x']}
         with patch('server.integrations.transport.call', return_value=response(four)) as model:
             self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '0'})
             self.assertEqual(model.call_count, 2)
@@ -707,22 +740,23 @@ class ReviewFlowTests(TestCase):
         self.assertIn('stake', (prompts / 'debate.md').read_text(encoding='utf-8'))
         self.assertIn('○○ 씨', (prompts / 'common.md').read_text(encoding='utf-8'))
 
-    def test_debate_targets_exclude_own_statement_and_are_schema_enums(self):
+    def test_debate_targets_exclude_own_statement_and_schemas_stay_fixed(self):
         run = self.create_run()
         self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
         model, _ = self.run_steps(run, 6, two_issues)
         payload = model.call_args_list[-1].args[0]
         self.assertEqual(data_of(payload)['acting_role']['name'], '임차인')
-        others = ['s1-i1', 's1-i2', 's3-i1', 's4-i1']
-        self.assertEqual(data_of(payload)['allowed_target_ids'], others)
-        schema = payload['text']['format']['schema']['properties']['items']['items']['properties']['target_ids']
-        self.assertEqual(schema['items']['enum'], others)
-        self.assertNotIn('target_ids', report('issues', [])['properties']['items']['items']['properties'])
+        self.assertEqual(data_of(payload)['allowed_target_ids'], ['s1-i1', 's1-i2', 's3-i1', 's4-i1'])
+        # The model server caches a prompt up to its first change and the schema comes first, so turns must share one schema.
+        schemas = {stage: {json.dumps(call.args[0]['text']['format']['schema']) for call in model.call_args_list if stage_of(call.args[0]) == stage}
+                   for stage in ('debate', 'moderator')}
+        self.assertEqual({stage: len(found) for stage, found in schemas.items()}, {'debate': 1, 'moderator': 1})
+        self.assertNotIn('target_ids', report('issues')['properties']['items']['items']['properties'])
 
     def test_validation_failure_is_repaired_once_with_feedback(self):
         run = self.create_run()
         self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
-        result = lambda quote: {'summary': 's', 'items': [{**ITEMS['issues'], 'citation': {'page': 1, 'quote': quote}}], 'excluded': ['x']}
+        result = lambda quote: {'summary': 's', 'items': [{**ITEMS['issues'], 'citation': {'page': 1, 'quote': quote}}], 'clauses': CLAUSES, 'excluded': ['x']}
         wrong, right = result('문서에 없는 인용입니다'), result(CITATION['quote'])
         with patch('server.integrations.transport.call', side_effect=[response(wrong), response(right)]) as model:
             self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '0'})
@@ -751,7 +785,7 @@ class ReviewFlowTests(TestCase):
     def test_issues_may_not_be_empty(self):
         run = self.create_run()
         self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
-        with patch('server.integrations.transport.call', return_value=response({'summary': '없음', 'items': [], 'excluded': []})):
+        with patch('server.integrations.transport.call', return_value=response({'summary': '없음', 'items': [], 'clauses': CLAUSES, 'excluded': []})):
             self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '0'})
         run.refresh_from_db()
         self.assertEqual(len(run.steps), 0)
@@ -785,7 +819,7 @@ class ReviewFlowTests(TestCase):
         self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
         slip = {**ITEMS['issues'], 'citation': CITATION, 'reason': '비용을 누가承担할지 없다'}
         fixed = {**slip, 'reason': '비용을 누가 부담할지 없다'}
-        with patch('server.integrations.transport.call', side_effect=[response({'summary': 's', 'items': [item], 'excluded': []}) for item in (slip, fixed)]) as model:
+        with patch('server.integrations.transport.call', side_effect=[response({'summary': 's', 'items': [item], 'clauses': CLAUSES, 'excluded': []}) for item in (slip, fixed)]) as model:
             self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '0'})
         run.refresh_from_db()
         self.assertEqual(model.call_count, 2)
@@ -813,7 +847,7 @@ class ReviewFlowTests(TestCase):
         self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
         for wrong in (positions(2), positions(3) + positions(1), [{'role': 3, 'stance': 's'}] + positions(2)):
             with self.subTest(wrong=wrong), patch('server.integrations.transport.call',
-                                                  return_value=response({'summary': 's', 'items': [{**ITEMS['issues'], 'positions': wrong, 'citation': CITATION}], 'excluded': []})):
+                                                  return_value=response({'summary': 's', 'items': [{**ITEMS['issues'], 'positions': wrong, 'citation': CITATION}], 'clauses': CLAUSES, 'excluded': []})):
                 self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '0'})
                 run.refresh_from_db()
                 self.assertEqual(run.steps, [])
@@ -855,7 +889,7 @@ class ReviewFlowTests(TestCase):
     def test_malformed_output_is_rejected(self):
         run = self.create_run()
         self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
-        good = {'summary': 's', 'items': [{**ITEMS['issues'], 'citation': CITATION}], 'excluded': ['x']}
+        good = {'summary': 's', 'items': [{**ITEMS['issues'], 'citation': CITATION}], 'clauses': CLAUSES, 'excluded': ['x']}
         bad = [dict(good, items='invalid'), dict(good, extra='unexpected')]
         for field, value in [('signal', '기타'), ('priority', '긴급')]:
             bad.append(dict(good, items=[{**good['items'][0], field: value}]))
@@ -1445,6 +1479,16 @@ class ReviewFlowTests(TestCase):
         self.assertEqual({e['source_id'] for e in found[:3]}, {'w1', 'w2', 'both'})
         self.assertEqual({e['source_id'] for e in found[3:]}, {'v1', 'v2'})
 
+    @skipUnless(connection.vendor == 'postgresql', 'pgvector')
+    def test_related_word_match_opens_at_its_chunk_nearest_the_issue(self):
+        # Words find the programme, meaning finds the clause: the search word sits in a long lead, the issue's answer further down.
+        lead = '기초연구사업 공고 첫머리입니다. ' * 30
+        source = self.add_source('w', pages=[f'{lead}\n\n청년 월세 지원 대상과 지급 기준을 안내합니다. 청년 월세 지원 대상과 지급 기준을 안내합니다.'], title='연구 공고')
+        found = self.vector_related([TEXT], '월세 지원 기준', source, terms=['기초연구사업'])
+        self.assertEqual([(e['source_id'], e['page']) for e in found], [('w', 1)])
+        self.assertIn('청년 월세 지원', found[0]['excerpt'])
+        self.assertLessEqual(len(found[0]['excerpt']), 400)
+
     @skipUnless(connection.vendor == 'postgresql', 'pg_trgm')
     def test_source_text_has_trigram_index(self):
         with connection.cursor() as cursor:
@@ -1514,6 +1558,15 @@ class ReviewFlowTests(TestCase):
         self.assertLessEqual(len(found['excerpt']), 400)
         self.assertIn('기초연구사업', found['excerpt'])
         self.assertEqual({key for key in found}, {'id', 'source_id', 'page', 'kind', 'title', 'issuer', 'version', 'published_on', 'source_url', 'excerpt', 'edition'})
+
+    def test_related_excerpt_opens_at_a_rare_term_not_a_common_one(self):
+        # '지원' heads almost every news story; opening there would leave out the clause the rare word names.
+        for number in range(4):
+            self.add_source(f'common-{number}', pages=['청년 지원 안내'], title=f'흔한 공고 {number}')
+        self.add_source('news', pages=['지원 확대 발표. ' + '앞 문장. ' * 100 + '노무제공자 고용보험 확대'], title='일자리 소식')
+        found = related([TEXT], ['노무제공자 지원'], None, 1)[0]
+        self.assertEqual(found['source_id'], 'news')
+        self.assertIn('노무제공자', found['excerpt'])
 
     def tool_call(self, name, arguments, call_id='c1'):
         return {'status': 'completed', 'output': [{'type': 'function_call', 'call_id': call_id, 'name': name, 'arguments': json.dumps(arguments)}]}
@@ -1945,7 +1998,7 @@ class ReviewFlowTests(TestCase):
         self.assertEqual(source.pages, ['서비스명: 청년 월세 지원\n소관기관명: 서울특별시 강남구\n지원대상: 무주택 청년\n선정기준: 중위소득\n150% 이하\n지원내용: 월 20만 원'])
 
     def issues_result(self):
-        return response({'summary': 's', 'items': [{**ITEMS['issues'], 'citation': CITATION}], 'excluded': []})
+        return response({'summary': 's', 'items': [{**ITEMS['issues'], 'citation': CITATION}], 'clauses': CLAUSES, 'excluded': []})
 
     def test_each_call_is_logged_even_when_it_fails(self):
         run = self.create_run()
@@ -2115,7 +2168,7 @@ class LanguageTests(TestCase):
         run = self.create_run(EN_ANALYSIS)
         self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
         item = lambda stage, **extra: {**ITEMS[stage], 'citation': CITATION, **extra}
-        four = {'summary': 's', 'items': [item('issues')] * 4, 'excluded': ['x']}
+        four = {'summary': 's', 'items': [item('issues')] * 4, 'clauses': CLAUSES, 'excluded': ['x']}
         with patch('server.integrations.transport.call', return_value=response(four)):
             self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '0'})
         run.refresh_from_db()
