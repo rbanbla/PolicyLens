@@ -9,11 +9,17 @@
     let parent = target.parentElement;
     while (parent) {
       if (parent.tagName === 'DETAILS') parent.open = true;
+      if (parent.tagName === 'DIALOG' && !parent.open) parent.showModal();  // The moderator's notes live in a popup.
       parent = parent.parentElement;
     }
     target.scrollIntoView({behavior: reducedMotion ? 'instant' : 'smooth', block: 'center'});
   }
   window.addEventListener('hashchange', revealReference);
+  // A second click on the same link fires no hashchange, yet its popup may have been closed since.
+  document.addEventListener('click', event => {
+    const link = event.target.closest('a[href^="#"]');
+    if (link && link.hash === location.hash) revealReference();
+  });
   revealReference();
   if (!form) return;
 
@@ -84,6 +90,9 @@
     if (added) {
       added.innerHTML = state.new_issues_html;
       document.getElementById('new-issues-section').hidden = !state.new_issues_html.trim();
+      const count = added.querySelectorAll('.issue-card').length;
+      document.getElementById('notes-count').textContent = count;
+      document.getElementById('notes-open').hidden = !count;
       for (const note of added.querySelectorAll('[data-add-note]')) {
         if (!addQueued.includes(note.dataset.addNote)) continue;
         note.disabled = true;

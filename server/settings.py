@@ -11,7 +11,7 @@ if not SECRET_KEY:
     raise ImproperlyConfigured('Set DJANGO_SECRET_KEY, or DJANGO_DEBUG=1 for local development.')
 ALLOWED_HOSTS = (env.get('DJANGO_ALLOWED_HOSTS') or 'localhost,127.0.0.1').split(',')
 INSTALLED_APPS = ['django.contrib.contenttypes', 'django.contrib.sessions', 'django.contrib.staticfiles', 'server']
-MIDDLEWARE = ['django.middleware.security.SecurityMiddleware', 'whitenoise.middleware.WhiteNoiseMiddleware', 'django.contrib.sessions.middleware.SessionMiddleware', 'server.language.Language', 'django.middleware.csrf.CsrfViewMiddleware']
+MIDDLEWARE = ['django.middleware.security.SecurityMiddleware', 'whitenoise.middleware.WhiteNoiseMiddleware', 'server.access.DemoPassword', 'django.contrib.sessions.middleware.SessionMiddleware', 'server.language.Language', 'django.middleware.csrf.CsrfViewMiddleware']
 ROOT_URLCONF = 'server.urls'
 if env.get('POLICYLENS_DB_DATABASE_URL'):  # VibeHub's PostgreSQL, connected with the env prefix POLICYLENS_DB. SQLite would lock every write while a step waits on the model.
     url = urlsplit(env['POLICYLENS_DB_DATABASE_URL'])

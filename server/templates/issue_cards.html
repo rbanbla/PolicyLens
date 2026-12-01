@@ -1,25 +1,28 @@
-{% load i18n %}{% for item in issues.items %}<article class="issue-card" id="{{ item.id }}">
-<div class="section-heading">
+{% load i18n %}{% if issues.items %}<p class="issue-count">{% blocktranslate count counter=issues.items|length %}쟁점 <strong>{{ counter }}개</strong>를 찾았어요{% plural %}쟁점 <strong>{{ counter }}개</strong>를 찾았어요{% endblocktranslate %}</p>{% endif %}
+{% for item in issues.items %}<article class="issue-card" id="{{ item.id }}">
+<div class="issue-rank" data-priority="{{ item.priority }}">
 <span class="issue-number">{{ forloop.counter|stringformat:'02d' }}</span>
-<span class="tag" data-priority="{{ item.priority }}">{% trans item.priority %}</span>
+<small>{% trans '중요도' %} {% trans item.priority %}</small>
 </div>
+<div class="issue-body">
 <h3>{{ item.issue }}</h3>
-<p>{{ item.reason }}</p>
-{% if item.positions %}<ul class="issue-positions">{% for position in item.positions %}<li class="role-{{ position.role }}{% if position.is_low %} is-low{% endif %}">
-<span class="avatar">{{ position.name|first }}</span>
-<p><strong>{{ position.name }}</strong>{% if position.is_self %}<span class="self-tag">{% trans '내 입장' %}</span>{% endif %}{% if position.is_low %}<span class="low-tag">{% trans '관련 낮음' %}</span>{% endif %} {{ position.stance }}</p>
-</li>{% endfor %}</ul>{% endif %}
+{% if item.citation.quote %}<blockquote class="issue-quote">{{ item.citation.quote }}<small>{% blocktranslate with page=item.citation.page %}{{ page }}쪽{% endblocktranslate %}</small>
+</blockquote>{% endif %}
+<p class="issue-reason">{{ item.reason }}</p>
 <div class="issue-direction">
 <span>{% trans '입장 차이' %}</span>
 <p>{{ item.contested }}</p>
 </div>
+{% if item.positions %}<ul class="issue-positions">{% for position in item.positions %}<li class="role-{{ position.role }}{% if position.is_low %} is-low{% endif %}">
+<div class="position-name"><span class="avatar">{{ position.name|first }}</span><strong>{{ position.name }}</strong>{% if position.is_self %}<span class="self-tag">{% trans '나' %}</span>{% endif %}{% if position.is_low %}<span class="low-tag">{% trans '관련 낮음' %}</span>{% endif %}</div>
+<p>{{ position.stance }}</p>
+</li>{% endfor %}</ul>{% endif %}
 <details class="source">
 <summary>{% trans '쟁점 유형과 근거' %}</summary>
 <p>{% trans item.signal %}</p>
-<blockquote>{{ item.citation.quote }}<small>{% blocktranslate with page=item.citation.page %}{{ page }}쪽{% endblocktranslate %}</small>
-</blockquote>
 <p>{{ item.question }}</p>
 </details>
+</div>
 </article>{% empty %}<div class="empty-issues">
 <span>✧</span>
 <p>{% trans '대화가 모이면 쟁점이 정리돼요.' %}</p>

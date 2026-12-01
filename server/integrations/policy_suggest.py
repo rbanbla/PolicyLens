@@ -40,6 +40,17 @@ def briefing_text(item):
     return '\n\n'.join(filter(None, [plain(item.findtext(name)) for name in ('Title', 'SubTitle1', 'DataContents')]))
 
 
+def key_points(item):
+    # The subtitle lines are the briefing's own summary; without them the first paragraph stands in.
+    lines = plain(item.findtext('SubTitle1')).splitlines() or plain(item.findtext('DataContents')).split('\n\n')[:1]
+    return [line.strip() for line in lines if line.strip()]
+
+
+def body_text(item):
+    # The long 공공누리 notice gives way to the one source line shown under the body.
+    return '\n\n'.join(part for part in plain(item.findtext('DataContents')).split('\n\n') if '공공누리' not in part)
+
+
 def newest_youth_policies(k=3, today=None):
     if dummy_mode():
         return dummy.latest_policies()[:k]
@@ -56,7 +67,8 @@ def newest_youth_policies(k=3, today=None):
                 'id': item.findtext('NewsItemId'), 'title': title, 'category': category,
                 'hue': zlib.crc32(category.encode()) % 360,  # Same ministry, same color.
                 'approved': datetime.datetime.strptime(item.findtext('ApproveDate'), '%m/%d/%Y %H:%M:%S'),
-                'text': briefing_text(item),
+                'text': briefing_text(item), 'points': key_points(item), 'body': body_text(item),
+                'kogl': (item.findtext('KoglType') or '').strip(),  # Shown as one source line instead of the long notice.
             }
         if len(found) >= k:
             break

@@ -1,24 +1,20 @@
-{% load i18n %}{% if policies %}<p class="latest-prompt">{% trans '살펴볼 문서가 없으신가요?' %}</p>
-<section class="latest-slider" data-latest-slider aria-roledescription="carousel" aria-label="{% trans '최신 청년 정책' %}">
-<div class="latest-viewport">
-<div class="latest-track">
-{% for policy in policies %}
-<article class="latest-slide" data-slide aria-roledescription="slide" aria-label="{{ forloop.counter }} / {{ policies|length }}">
-<button type="button" class="policy-card" data-open aria-expanded="false" aria-controls="latest-{{ policy.id }}">
+{% load i18n %}{% if policies %}<section class="latest" aria-labelledby="latest-prompt">
+<p class="latest-prompt" id="latest-prompt">{% trans '살펴볼 문서가 없으신가요?' %} <small>{% trans '최신 청년 문서로 시작해보세요!' %}</small></p>
+{% for policy in policies %}<article class="latest-item">
+<button type="button" class="policy-card" data-dialog="latest-{{ policy.id }}" aria-haspopup="dialog">
 <span class="policy-meta"><span class="policy-category" style="--hue:{{ policy.hue }}">{{ policy.category }}</span><small>{{ policy.approved|date:'Y.m.d' }}</small></span>
 <strong>{{ policy.title }}</strong>
 </button>
-<div class="latest-detail" id="latest-{{ policy.id }}" hidden>
-<div class="policy-text">{{ policy.text }}</div>
-<div class="policy-actions">
+<dialog class="leave-dialog policy-dialog" id="latest-{{ policy.id }}" aria-labelledby="latest-{{ policy.id }}-title"><div>
+<span class="policy-meta"><span class="policy-category" style="--hue:{{ policy.hue }}">{{ policy.category }}</span><small>{{ policy.approved|date:'Y.m.d' }}</small></span>
+<h2 id="latest-{{ policy.id }}-title">{{ policy.title }}</h2>
+<ul class="policy-points">{% for point in policy.points %}<li>{{ point }}</li>{% endfor %}</ul>
+{% if policy.body %}<div class="policy-body" tabindex="0">{{ policy.body }}</div>{% endif %}
+<p class="policy-license">{% trans '출처: 정책브리핑(www.korea.kr)' %}{% if policy.kogl %} · {% blocktrans with type=policy.kogl %}공공누리 제{{ type }}유형{% endblocktrans %}{% endif %}</p>
+<div class="leave-actions">
 <button type="button" class="secondary" data-close>{% trans '닫기' %}</button>
-<button class="primary" form="latest-start" name="policy" value="{{ policy.id }}">{% trans '이 정책으로 시작하기' %} <span>↗</span></button>
+<button class="primary" form="latest-start" name="policy" value="{{ policy.id }}">{% trans '이 정책으로 시작하기' %}</button>
 </div>
-</div>
-</article>
-{% endfor %}
-</div>
-</div>
-{% if policies|length > 1 %}<div class="latest-dots">{% for policy in policies %}<button type="button" data-dot aria-label="{% blocktrans with number=forloop.counter %}{{ number }}번째 정책{% endblocktrans %}"></button>{% endfor %}</div>{% endif %}
-</section>
-{% endif %}
+</div></dialog>
+</article>{% endfor %}
+</section>{% endif %}

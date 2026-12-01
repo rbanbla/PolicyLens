@@ -97,6 +97,9 @@ small,.subtle {
   border-radius:26px
 }
 .topbar {
+  position:sticky;  /* The logo and progress stay on top on every page. */
+  top:0;
+  z-index:30;
   height:84px;
   display:flex;
   align-items:center;
@@ -132,31 +135,12 @@ small,.subtle {
   top:3px;
   color:#bdd6ff
 }
-.brand-caption {
-  margin-left:12px;
-  padding-left:22px;
-  border-left:1px solid #cbd2db;
-  font-size:12px;
-  color:var(--muted);
-  font-weight:450;
-  letter-spacing:-.02em
-}
-.header-note {
-  display:flex;
-  align-items:center;
-  gap:8px;
-  font-size:12px;
-  color:var(--muted)
-}
-.header-note i,.chat-status-dot {
-  width:6px;
-  height:6px;
-  display:inline-block;
-  border-radius:50%;
-  background:#7da78f
+.brand,.topbar-end {
+  flex:1
 }
 .topbar-end {
   display:flex;
+  justify-content:flex-end;
   align-items:center;
   gap:22px
 }
@@ -168,6 +152,15 @@ small,.subtle {
   border-radius:999px;
   border:1px solid var(--line);
   background:rgba(255,255,255,.72);
+  font-size:12px;
+  font-weight:600;
+  letter-spacing:-.02em
+}
+.lang-current {
+  padding:5px 13px;
+  border-radius:999px;
+  background:var(--blue);
+  color:#fff;
   font-size:12px;
   font-weight:600;
   letter-spacing:-.02em
@@ -203,42 +196,77 @@ small,.subtle {
 }
 .workspace {
   max-width:1140px;
-  padding:0 26px 56px;
+  padding:30px 26px 56px;
   margin:auto
 }
 .journey {
+  flex:0 1 540px;
   display:flex;
-  justify-content:center;
-  gap:36px;
-  padding:34px 0 28px;
-  font-size:12px;
-  color:var(--muted)
+  margin:0 36px;
+  font-size:13px;
+  font-weight:700;
+  letter-spacing:-.03em;
+  color:var(--blue)
 }
 .journey>a,.journey>span {
+  position:relative;
+  flex:1;
   display:flex;
+  flex-direction:column;
   align-items:center;
-  gap:8px;
+  gap:7px;
   white-space:nowrap
 }
+.journey>:not(:first-child)::before {
+  content:'';
+  position:absolute;
+  right:50%;
+  bottom:12px;
+  width:100%;
+  height:3px;
+  background:var(--blue);
+  transition:background .3s
+}
 .journey b {
-  font-size:11px;
-  width:21px;
-  height:21px;
-  border:1px solid #dce1e8;
+  order:2;
+  position:relative;
+  z-index:1;
+  width:27px;
+  height:27px;
   border-radius:50%;
   display:grid;
   place-items:center;
-  font-weight:500
+  font-size:0;
+  background:var(--blue);
+  transition:background .3s,border-color .3s
 }
-.journey [aria-current] {
-  color:var(--blue);
-  font-weight:650
+.journey b::after {
+  content:'';
+  position:absolute;
+  left:50%;
+  top:50%;
+  width:6px;
+  height:11px;
+  border:solid #fff;
+  border-width:0 2.5px 2.5px 0;
+  transform:translate(-50%,-62%) rotate(45deg)
 }
 .journey [aria-current] b {
-  background:var(--blue);
-  border-color:var(--blue);
-  color:white;
-  box-shadow:0 3px 10px #3478f625
+  background:#fff;
+  border:2.5px solid var(--blue);
+  box-shadow:0 0 0 5px #3478f61a
+}
+.journey [aria-current] b::after,.journey [aria-current]~* b::after {
+  content:none
+}
+.journey [aria-current]~* {
+  color:#a3acb7
+}
+.journey [aria-current]~* b,.journey [aria-current]~::before {
+  background:#dfe3e9
+}
+.journey a:not([aria-current]):hover b {
+  box-shadow:0 0 0 5px #3478f614
 }
 .upload-layout {
   display:grid;
@@ -255,8 +283,8 @@ small,.subtle {
   color:var(--muted)
 }
 .upload-intro h1 {
-  font-size:52px;
-  margin:22px 0
+  font-size:42px;
+  margin:0 0 12px
 }
 .text-accent {
   color:var(--blue)
@@ -266,26 +294,6 @@ small,.subtle {
   line-height:1.85;
   color:var(--muted);
   margin-top:14px
-}
-.intro-points {
-  display:grid;
-  gap:17px;
-  margin-top:40px;
-  color:#5e6e7d;
-  font-size:14px
-}
-.intro-points b {
-  margin-right:15px;
-  font-size:11px;
-  color:var(--muted)
-}
-.quiet-note {
-  display:flex;
-  gap:16px;
-  align-items:center;
-  margin-top:44px;
-  color:var(--muted);
-  font-size:13px
 }
 .mini-doc {
   display:grid;
@@ -362,7 +370,7 @@ small,.subtle {
   max-width:90%;
   overflow-wrap:anywhere
 }
-.dropzone>span:not(.file-icon) {
+.dropzone>span {
   font-size:12px;
   color:var(--muted)
 }
@@ -370,19 +378,6 @@ small,.subtle {
   font-size:12px;
   color:var(--muted);
   margin-top:7px
-}
-.file-icon {
-  width:43px;
-  height:49px;
-  border:1px solid #dde5ef;
-  box-shadow:0 4px 10px #637b9f12;
-  border-radius:10px;
-  background:white;
-  display:grid;
-  place-items:center;
-  color:#7395ca;
-  font-size:24px;
-  margin-bottom:12px
 }
 .field-label {
   display:flex;
@@ -438,35 +433,103 @@ small,.subtle {
   width:100%;
   justify-content:space-between
 }
-.latest-prompt {
-  margin-top:20px;
-  font-size:12px;
-  text-align:center;
-  color:var(--muted)
+.upload-intro {
+  align-self:stretch;
+  display:flex;
+  flex-direction:column
 }
-.latest-slider {
-  margin-top:8px;
+.latest {
+  margin-top:auto;
+  padding-top:28px;
+  display:grid;
+  gap:8px;
   word-break:keep-all;
   overflow-wrap:anywhere
 }
-.latest-viewport {
-  overflow:hidden;
-  border-radius:18px;
-  background:#f5f7fa;  /* On the frame, so a short card fills the height the longest title sets. */
-  box-shadow:0 10px 24px rgba(62,83,115,.09);
-  animation:latest-float 5s ease-in-out infinite
+.latest-prompt {
+  margin:0 0 4px;
+  font-size:13px;
+  font-weight:650;
+  color:var(--muted)
 }
-.latest-slider:is(:hover,:focus-within) .latest-viewport {
-  animation-play-state:paused
+.latest-prompt small {
+  margin-left:2px;
+  font-size:12px;
+  font-weight:450
 }
-.latest-track {
-  display:flex;
-  align-items:flex-start;
-  transition:transform .55s cubic-bezier(.22,.61,.36,1)
+.latest-item {
+  border:1px solid var(--line);
+  border-radius:16px;
+  background:rgba(255,255,255,.72);
+  overflow:hidden
 }
-.latest-slide {
-  flex:0 0 100%;
-  min-width:0
+.leave-dialog.policy-dialog {
+  width:min(calc(100% - 32px),460px);
+  padding:0;
+  word-break:keep-all
+}
+.policy-dialog>div {
+  padding:24px 24px 20px
+}
+.policy-dialog h2 {
+  margin:12px 0 14px;
+  font-size:18px;
+  line-height:1.45
+}
+.policy-points {
+  margin:0 0 12px;
+  padding-left:18px;
+  font-size:13px;
+  line-height:1.7;
+  color:#44505d
+}
+.policy-body {
+  max-height:min(36vh,280px);
+  overflow:auto;
+  margin:0 0 12px;
+  padding:12px 14px;
+  border-radius:12px;
+  background:#f5f7fa;
+  white-space:pre-line;
+  font-size:13px;
+  line-height:1.75;
+  color:#44505d;
+  scrollbar-width:thin;
+  scrollbar-color:#cfd8e4 transparent;
+  overscroll-behavior:contain
+}
+.policy-body:focus {
+  outline:2px solid #3478f633
+}
+.source-open {
+  margin-top:18px;
+  padding:9px 16px;
+  font-size:13px
+}
+.leave-dialog.source-dialog {
+  width:min(calc(100% - 32px),760px)
+}
+.source-pages {
+  max-height:min(62vh,600px);
+  padding-top:0;
+  white-space:normal
+}
+.source-pages h4 {
+  position:sticky;
+  top:0;
+  margin:0 -14px;
+  padding:10px 14px 6px;
+  background:#f5f7fa;
+  font-size:12px;
+  color:var(--muted)
+}
+.source-pages p {
+  margin:0 0 14px
+}
+.policy-license {
+  margin:0 0 12px;
+  font-size:11px;
+  color:var(--muted)
 }
 .policy-card {
   display:flex;
@@ -483,7 +546,7 @@ small,.subtle {
 .policy-card:hover {
   background:#eaf0f9
 }
-.policy-card:focus-visible,.latest-dots button:focus-visible {
+.policy-card:focus-visible {
   outline-offset:-3px
 }
 .policy-meta {
@@ -494,26 +557,6 @@ small,.subtle {
 .policy-meta small {
   font-size:11px
 }
-.policy-text {
-  max-height:min(20vh,160px);
-  overflow:auto;
-  margin:0 12px;
-  padding:14px 16px;
-  border-radius:14px;
-  background:#fff;
-  white-space:pre-line;
-  font-size:13px;
-  line-height:1.75;
-  scrollbar-width:thin;
-  scrollbar-color:#dbe3ee transparent;
-  overscroll-behavior:contain
-}
-.policy-actions {
-  display:flex;
-  justify-content:space-between;
-  gap:10px;
-  padding:12px
-}
 .policy-category {
   font-size:11px;
   font-weight:600;
@@ -523,38 +566,8 @@ small,.subtle {
   color:hsl(var(--hue) 50% 36%)
 }
 .policy-card strong {
-  font-size:15px;
+  font-size:14px;
   line-height:1.5
-}
-.latest-dots {
-  display:flex;
-  justify-content:center;
-  margin-top:8px
-}
-.latest-dots button {
-  display:grid;
-  place-items:center;
-  min-width:20px;
-  height:20px;
-  padding:0 4px;
-  background:none
-}
-.latest-dots button::before {
-  content:'';
-  width:6px;
-  height:6px;
-  border-radius:3px;
-  background:#d3dce8;
-  transition:width .3s,background .3s
-}
-.latest-dots button[aria-current=true]::before {
-  width:18px;
-  background:var(--blue)
-}
-@keyframes latest-float {
-  50% {
-    transform:translateY(-4px)
-  }
 }
 .microcopy {
   font-size:12px;
@@ -708,6 +721,9 @@ small,.subtle {
   margin:27px 0;
   gap:16px
 }
+.page-action.to-end {
+  justify-content:flex-end
+}
 .review-layout {
   display:grid;
   grid-template-columns:230px minmax(0,1fr);
@@ -766,45 +782,12 @@ small,.subtle {
   line-height:1.9;
   margin-top:22px
 }
+/* The debate reads like a messenger: the chat flows with the page, the current issue sticks on top and the move-on bar at the bottom. */
 .chat-room {
-  overflow:hidden;
-  border-radius:25px;
-  background:#f9fafde6
-}
-.chat-header {
-  height:72px;
-  padding:0 26px;
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  border-bottom:1px solid #e8edf3;
-  background:#ffffff9c
-}
-.chat-header>div {
-  display:flex;
-  align-items:center;
-  gap:10px
-}
-.chat-header strong {
-  font-size:14px
-}
-.chat-header .subtle {
-  font-size:12px;
-  margin-left:6px
-}
-.chat-symbol {
-  font-size:24px;
-  color:#9eabbb;
-  letter-spacing:2px
+  position:relative
 }
 .chat-scroll {
-  height:530px;
-  overflow-y:auto;
-  overflow-x:hidden;
-  padding:30px 26px;
-  scrollbar-width:thin;
-  scrollbar-color:#dbe3ee transparent;
-  overscroll-behavior:contain
+  padding:26px
 }
 .chat-flow {
   display:flex;
@@ -1120,31 +1103,421 @@ blockquote small {
 .issue-positions .is-low p {
   color:var(--muted)
 }
+.review-layout.is-single {
+  grid-template-columns:minmax(0,1fr)
+}
+/* The chat room is one card: current issue on top, the chat in the middle, the action bar at its bottom. */
+body:has(.chat-room) .review-layout>div {
+  margin-top:10px;
+  overflow:hidden;
+  border:1px solid #fff;
+  border-radius:25px;
+  background:#f9fafde6;
+  box-shadow:var(--shadow)
+}
+.issues-head {
+  padding:26px 0 8px
+}
+.issues-head h1 {
+  margin:12px 0 14px;
+  font-size:34px;
+  line-height:1.35;
+  word-break:keep-all
+}
+.issues-meta {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px 14px;
+  font-size:13px;
+  color:var(--muted)
+}
+.role-dot {
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  color:var(--ink);
+  font-weight:600
+}
+.role-dot::before {
+  content:'';
+  width:8px;
+  height:8px;
+  border-radius:50%;
+  background:#6589be
+}
+.role-1.role-dot::before {
+  background:#9585b6
+}
+.role-2.role-dot::before {
+  background:#739781
+}
+.issue-count {
+  margin:14px 0 0;
+  font-size:13px;
+  color:var(--muted)
+}
+.issue-count strong {
+  color:var(--ink)
+}
+.discussion-issues .issue-grid {
+  margin-top:12px
+}
+.discussion-issues .issue-card {
+  display:grid;
+  grid-template-columns:84px minmax(0,1fr);
+  gap:18px;
+  padding:26px
+}
+.issue-rank {
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:8px;
+  --level:#8a96a4
+}
+.issue-rank[data-priority='높음'] {
+  --level:#c4572d
+}
+.issue-rank[data-priority='중간'] {
+  --level:#d99a2b
+}
+/* The ring around the number has three parts; high fills all three, medium two, low one. */
+.issue-rank .issue-number::before {
+  content:'';
+  position:absolute;
+  inset:0;
+  border-radius:50%;
+  background:conic-gradient(transparent 0 4deg,var(--s1) 4deg 116deg,transparent 116deg 124deg,var(--s2) 124deg 236deg,transparent 236deg 244deg,var(--s3) 244deg 356deg,transparent 356deg);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3.5px),#000 calc(100% - 3px));
+  mask:radial-gradient(farthest-side,transparent calc(100% - 3.5px),#000 calc(100% - 3px))
+}
+.issue-rank {
+  --s1:var(--level);
+  --s2:#dfe3e9;
+  --s3:#dfe3e9
+}
+.issue-rank[data-priority='높음'] {
+  --s2:var(--level);
+  --s3:var(--level)
+}
+.issue-rank[data-priority='중간'] {
+  --s2:var(--level)
+}
+.issue-rank small {
+  font-size:11px;
+  font-weight:650;
+  white-space:nowrap;
+  color:var(--level)
+}
+.issue-rank .issue-number {
+  position:relative;
+  display:grid;
+  place-items:center;
+  width:48px;
+  height:48px;
+  border-radius:50%;
+  background:#fff;
+  padding-bottom:2px;  /* The digits sit 1px low in their line box. */
+  font-size:18px;
+  font-weight:700;
+  line-height:1;
+  color:var(--level)
+}
+.discussion-issues .issue-card h3 {
+  margin:0 0 10px
+}
+.discussion-issues .issue-quote {
+  margin:0 0 10px;
+  font-size:14px;
+  color:var(--ink)
+}
+.discussion-issues .issue-direction {
+  display:block;
+  margin-top:16px;
+  padding:14px 18px;
+  border-left:4px solid var(--blue);
+  border-radius:4px 12px 12px 4px;
+  background:#e8f0fd
+}
+.discussion-issues .issue-direction>span {
+  display:block;
+  padding:0;
+  font-size:12px;
+  font-weight:700;
+  color:var(--blue)
+}
+.discussion-issues .issue-direction p {
+  margin:4px 0 0;
+  font-size:15px;
+  font-weight:600;
+  line-height:1.6;
+  color:var(--ink)
+}
+.issue-reason {
+  margin:0;
+  font-size:13px;
+  color:var(--muted)
+}
+.discussion-issues .issue-positions {
+  grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+  gap:14px 20px;
+  margin-top:16px
+}
+.discussion-issues .issue-positions li {
+  display:block
+}
+.position-name {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  font-size:13px
+}
+.discussion-issues .issue-positions p {
+  padding-top:8px
+}
+.discussion-issues .issue-body>.source {
+  margin-top:16px
+}
+.discussion-issues .issue-grid>details.source {
+  margin:0;
+  padding:16px 26px;
+  border:1px solid #fff;
+  border-radius:16px;
+  background:#ffffff9c;
+  font-size:13px
+}
+.discussion-issues .issue-grid>details.source summary {
+  display:flex;
+  justify-content:space-between;
+  cursor:pointer
+}
+.discussion-issues .issue-grid>details.source summary::after {
+  content:'＋';
+  color:var(--muted)
+}
+.discussion-issues .issue-grid>details.source[open] summary::after {
+  content:'－'
+}
+/* Once the next step is open its card says what comes next, so the finished status line steps aside. */
+.review-layout.is-single:has(#phase-next:not([hidden])) #review-progress {
+  display:none
+}
+.review-layout.is-single:has(#phase-next:not([hidden])) .run-controls:has(#review-error:empty) {
+  display:none
+}
+.review-layout.is-single #phase-next {
+  margin-top:24px;
+  padding:18px 22px;
+  border:1px solid #fff;
+  border-radius:20px;
+  background:#ffffff9c
+}
+/* The last page ends with the button alone, no card around it. */
+.review-layout.is-single #phase-next.to-end {
+  padding:0;
+  border:0;
+  background:none
+}
+.review-layout.is-single #phase-next .subtle {
+  font-size:14px;
+  font-weight:600;
+  color:var(--ink)
+}
+@media(max-width:620px) {
+  .issues-head h1 {
+    font-size:24px
+  }
+  .discussion-issues .issue-card {
+    grid-template-columns:1fr;
+    gap:12px;
+    padding:20px
+  }
+  .issue-rank {
+    flex-direction:row;
+    align-items:center
+  }
+}
+/* The chat room's top bar: the issue under debate on the left, the moderator's notes on the right. */
+.chat-top {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:10px 14px 10px 26px;
+  border-bottom:1px solid #e8edf3;
+  background:#f7f8fa
+}
+.chat-top:not(:has(.current-issue:not(:empty))):not(:has(#notes-open:not([hidden]))) {
+  display:none
+}
 .current-issue {
+  flex:1;
+  min-width:0;
   display:flex;
   align-items:baseline;
   gap:10px;
   flex-wrap:wrap;
-  padding:12px 26px;
-  border-bottom:1px solid #e8edf3;
-  background:#f0f5fd;
-  font-size:13px;
-  color:#4f6787
+  color:var(--muted);
+  font-size:13px
 }
 .current-issue:empty {
   display:none
 }
-.skip-bar {
-  /* Sits under the chat like a messenger's input row: a hint on the left, the move-on button on the right. */
+/* The debate page is one phone-like screen: the page never scrolls, only the chat between the room's title and the action bar. */
+body:has(.chat-room) {
+  height:100vh;
+  height:var(--app-height,100vh);
+  overflow:hidden;
   display:flex;
+  flex-direction:column
+}
+body:has(.chat-room) .workspace {
+  flex:1;
+  min-height:0;
+  width:100%;
+  display:flex;
+  flex-direction:column;
+  padding-bottom:calc(14px + env(safe-area-inset-bottom))
+}
+body:has(.chat-room) .review-layout,body:has(.chat-room) .review-layout>div,body:has(.chat-room) .chat-room {
+  flex:1;
+  min-height:0;
+  display:flex;
+  flex-direction:column
+;
+  align-items:stretch
+}
+body:has(.chat-room) .chat-scroll {
+  flex:1;
+  min-height:0;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  scrollbar-color:#dbe3ee transparent
+}
+.chat-head {
+  padding:14px 0 4px
+}
+.chat-head h1 {
+  margin:4px 0 8px;
+  font-size:20px;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis
+}
+.chat-dock {
+  display:flex;
+  flex-wrap:wrap;
   align-items:center;
-  gap:10px;
-  padding:12px 16px 12px 20px;
+  gap:8px 10px;
+  padding:12px 16px;
   border-top:1px solid #e8edf3;
   background:#fff
 }
+.current-issue .eyebrow {
+  color:#8a96a4
+}
+.current-issue strong {
+  color:#4f5d6d;
+  font-weight:600
+}
+.dock-notes {
+  margin-left:auto;
+  flex-shrink:0;
+  padding:7px 12px;
+  border-radius:20px;
+  border:1px solid #e1e6ed;
+  background:#fff;
+  color:var(--ink);
+  font-size:13px;
+  font-weight:600;
+  white-space:nowrap
+}
+.dock-notes b {
+  margin-left:4px;
+  padding:1px 7px;
+  border-radius:10px;
+  background:#f0703a;
+  color:#fff;
+  font-size:11px
+}
+.skip-bar {
+  flex:1 1 300px;
+  min-width:0;
+  display:flex;
+  align-items:center;
+  gap:10px
+}
 .skip-bar:empty {
   display:none
+}
+body:has(.discussion-issues) .chat-dock:has(#phase-next[hidden]):has(#review-error:empty):not(:has(form:not([hidden]) button:not([hidden]))):not(:has(.run-controls a)) {
+  display:none
+}
+/* Every reading page ends in the same next-step bar, kept at the bottom of the screen while the page scrolls. */
+.step-bar {
+  position:sticky;
+  bottom:14px;
+  z-index:20;
+  justify-content:flex-end;
+  margin:20px 0 0;
+  padding:0;
+  border:0;
+  background:none;
+  pointer-events:none  /* Only the button floats; the page under the empty part stays clickable. */
+}
+.step-bar>* {
+  pointer-events:auto
+}
+.step-bar #phase-next {
+  justify-content:flex-end
+}
+.step-bar>.subtle,.step-bar #phase-next>.subtle {
+  display:none
+}
+.step-bar .run-controls {
+  padding:8px 14px;
+  border-radius:14px;
+  background:#ffffffe6;
+  box-shadow:0 6px 18px rgba(62,83,115,.1)
+}
+.final-note {
+  margin:24px 0 0;
+  font-size:12px;
+  line-height:1.7
+}
+.step-bar .primary {
+  flex-shrink:0;
+  white-space:nowrap
+}
+.chat-dock .run-controls {
+  flex:1 1 300px;
+  min-height:0;
+  padding:0 4px
+}
+/* Shown only when it has something to act on: a stop to resume, an error, or a way back. */
+.chat-dock .run-controls:has(#review-error:empty):not(:has(form:not([hidden]) button:not([hidden]))):not(:has(a)) {
+  display:none
+}
+.review-layout .chat-dock #phase-next {
+  flex:1 1 300px;
+  margin:0;
+  padding:0 0 0 6px;
+  border:0;
+  background:none
+}
+.leave-dialog.notes-dialog {
+  width:min(calc(100% - 32px),680px)
+}
+.notes-dialog>div {
+  max-height:80vh;
+  overflow:auto
+}
+.notes-dialog .issue-grid {
+  margin-top:14px
+}
+.notes-dialog .issue-card {
+  background:#f5f7fa
 }
 .skip-hint {
   flex:1;
@@ -1229,11 +1602,14 @@ blockquote small {
   gap:20px
 }
 .proposal-card {
+  display:grid;
+  grid-template-columns:84px minmax(0,1fr);
+  gap:18px;
   padding:28px;
-  scroll-margin-top:25px
+  scroll-margin-top:100px
 }
 .proposal-card h2 {
-  margin:16px 0 10px
+  margin:10px 0 10px
 }
 .proposal-reason {
   font-size:14px;
@@ -1383,19 +1759,27 @@ blockquote small {
     transform:translateY(-3px)
   }
 }
-@media(max-width:850px) {
-  .brand-caption {
-    display:none
+@media(max-width:1100px) {
+  .topbar {
+    height:auto;
+    flex-wrap:wrap;
+    row-gap:14px;
+    padding-top:18px;
+    padding-bottom:16px
   }
   .journey {
-    gap:20px
+    order:3;
+    flex-basis:100%;
+    margin:0
   }
+}
+@media(max-width:850px) {
   .upload-layout {
     gap:35px;
     padding:35px 0
   }
   .upload-intro h1 {
-    font-size:39px
+    font-size:36px
   }
   .upload-card {
     padding:24px
@@ -1438,8 +1822,8 @@ blockquote small {
 }
 @media(max-width:620px) {
   .topbar {
-    height:68px;
-    padding:0 22px
+    padding-left:22px;
+    padding-right:22px
   }
   .brand {
     font-size:19px
@@ -1454,50 +1838,53 @@ blockquote small {
     right:6px;
     top:1px
   }
-  .header-note span {
-    display:none
-  }
-  .header-note i {
-    width:7px;
-    height:7px
-  }
   .workspace {
-    padding:0 20px 40px
+    padding:20px 20px 40px
   }
   .journey {
-    gap:0;
-    justify-content:space-between;
-    padding:26px 0 22px;
     font-size:11px
-  }
-  .journey>a,.journey>span {
-    flex-direction:column;
-    gap:6px
   }
   .journey b {
-    width:20px;
-    height:20px;
-    font-size:11px
+    width:23px;
+    height:23px
+  }
+  .journey>:not(:first-child)::before {
+    bottom:10px
   }
   .upload-layout {
-    display:block;
-    padding:24px 0
+    display:flex;
+    flex-direction:column;
+    align-items:stretch;
+    gap:0;
+    padding:16px 0
+  }
+  .upload-intro {
+    display:contents
+  }
+  [data-latest] {
+    order:3
   }
   .upload-intro h1 {
-    font-size:37px;
-    margin:14px 0
+    font-size:25px;
+    margin:0 0 6px;
+    word-break:keep-all
+  }
+  .upload-intro h1 br {
+    display:none
+  }
+  .upload-intro h1 .text-accent::before {
+    content:' '
   }
   .lead {
-    font-size:13px
+    margin:0;
+    font-size:13px;
+    word-break:keep-all
   }
   .eyebrow {
     font-size:11px
   }
-  .intro-points,.quiet-note {
-    display:none
-  }
   .upload-card {
-    margin-top:30px;
+    margin-top:20px;
     padding:23px;
     border-radius:23px
   }
@@ -1578,30 +1965,16 @@ blockquote small {
   .document-sidebar {
     display:none
   }
-  .chat-header {
-    height:60px;
-    padding:0 18px
+  .chat-top {
+    padding:10px 10px 10px 16px
   }
   .current-issue {
-    padding:10px 18px;
     font-size:12px
-  }
-  .chat-header strong {
-    font-size:12px
-  }
-  .chat-header .subtle {
-    font-size:12px
-  }
-  .chat-header>div {
-    gap:7px
   }
   .chat-scroll {
-    height:500px;
-    padding:24px 15px
+    padding:20px 14px
   }
-  .chat-room {
-    border-radius:21px
-  }
+
   .chat-flow {
     gap:22px
   }
@@ -1873,5 +2246,44 @@ blockquote small {
     animation:none!important;
     transition:none!important;
     scroll-behavior:auto!important
+  }
+}
+/* Phones: headings and emphasis one step smaller, so a screen holds more of the review. */
+@media(max-width:620px) {
+  .page-intro h1 {
+    font-size:22px
+  }
+  .issues-head h1 {
+    font-size:19px
+  }
+  .chat-head h1 {
+    font-size:16px
+  }
+  .issues-meta {
+    font-size:12px
+  }
+  .brief-card h2 {
+    font-size:17px
+  }
+  .role-title {
+    font-size:15px
+  }
+  .discussion-issues .issue-card h3 {
+    font-size:14px
+  }
+  .discussion-issues .issue-direction p {
+    font-size:14px
+  }
+  .dock-notes,.skip-issue {
+    font-size:12px
+  }
+}
+@media(max-width:620px) {
+  .proposal-card {
+    grid-template-columns:1fr;
+    gap:12px
+  }
+  .proposal-card .message-references {
+    grid-column:1
   }
 }

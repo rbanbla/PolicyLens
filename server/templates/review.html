@@ -1,9 +1,8 @@
 {% extends 'base.html' %}{% load static i18n %}
+{% block journey %}{% include 'journey.html' %}{% endblock %}
 {% block content %}
-{% include 'journey.html' %}
 {% if form_error %}<p class="error" role="alert">{{ form_error }}</p>{% endif %}
 {% if not run.analysis %}<section class="glass recovery">
-<span class="eyebrow">DOCUMENT ANALYSIS</span>
 <h1>{% trans '문서를 다시 살펴볼게요.' %}</h1>
 <p class="error" role="alert">{{ run.error }}</p>
 <form method="post" action="{% url 'retry_analysis' run.pk %}">{% csrf_token %}<button class="primary">{% trans '문서 분석 재시도' %}</button>
@@ -11,32 +10,16 @@
 </section>
 {% elif phase == 'summary' %}{% include 'summary.html' %}
 {% else %}
-<div class="page-intro compact">
-<span class="eyebrow">{% if phase == 'discussion' %}MANY PERSPECTIVES{% elif phase == 'review' %}THE DEBATE{% else %}WATCH THESE CLAUSES{% endif %}</span>
-<h1>{% if phase == 'discussion' %}{% trans '같은 문서, 서로 다른 입장.' %}{% elif phase == 'review' %}{% trans '이 쟁점, 입장마다 어떻게 다를까요?' %}{% else %}{% trans '내가 주의할 조항.' %}{% endif %}</h1>
-<p class="lead">{% if phase == 'discussion' %}{% trans '쟁점마다 역할별 입장을 한 줄로 비교해 보세요.' %}{% elif phase == 'review' %}{% trans '쟁점마다 서로의 주장에 답하며 차이를 드러내요.' %}{% else %}{% trans '무엇을 조심하고 무엇을 확인할지 정리했어요.' %}{% endif %}</p>
-</div>
-<div class="review-layout">
-<aside class="document-sidebar glass">
-<span class="eyebrow">{% trans '지금 살펴보는 문서' %}</span>
-<span class="mini-doc">≡</span>
-<h3>{{ run.title }}</h3>
+<header class="issues-head{% if phase == 'review' %} chat-head{% endif %}">
 <span class="subtle">{{ run.analysis.document_type }} · {% blocktranslate count counter=run.pages|length %}{{ counter }}쪽{% plural %}{{ counter }}쪽{% endblocktranslate %}</span>
-<a class="text-link" href="?page=summary">{% trans '핵심 요약 보기' %} ↗</a>
-<hr>
-<span class="eyebrow">{% trans '대화에 참여하는 입장' %}</span>{% for role in run.analysis.roles %}<div class="participant">
-<span class="avatar role-{{ forloop.counter0 }}">{{ role.name|first }}</span>
-<span>{{ role.name }}</span>{% if run.selected_role == forloop.counter0 %}<span class="self-tag">{% trans '나' %}</span>{% endif %}</div>{% endfor %}<p class="sidebar-note">{% blocktranslate trimmed %}AI가 각 역할의 관점을 검토합니다.<br>원문 근거도 함께 확인해 주세요.{% endblocktranslate %}</p>
-</aside>
+<h1>{{ run.title }}</h1>
+<div class="issues-meta">
+<span>{% trans '참여 입장' %}</span>{% for role in run.analysis.roles %}<span class="role-dot role-{{ forloop.counter0 }}">{{ role.name }}{% if run.selected_role == forloop.counter0 %}<span class="self-tag">{% trans '나' %}</span>{% endif %}</span>{% endfor %}
+</div>
+</header>
+<div class="review-layout is-single">
 <div>
 {% if phase == 'discussion' %}<section class="issues-section discussion-issues">
-<div class="section-heading">
-<div>
-<span class="eyebrow">WHAT MATTERS TO YOU</span>
-<h2>{% trans '문서에서 찾은 쟁점' %}</h2>
-</div>
-<span class="subtle">{% trans '토론할 쟁점' %}</span>
-</div>
 <div id="issue-cards" class="issue-grid">{% include 'issue_cards.html' %}</div>
 <div id="typing-message" class="final-wait" hidden>
 <span class="typing-dots">
@@ -50,17 +33,11 @@
 <p>{% trans '쟁점과 역할별 입장을 정리하고 있어요.' %}</p>
 </div>
 </section>
-{% elif phase == 'review' %}<section class="chat-room glass">
-<div class="chat-header">
-<div>
-<span class="chat-status-dot">
-</span>
-<strong>{% trans '쟁점 토론' %}</strong>
-<span class="subtle">{% blocktranslate count counter=run.analysis.roles|length %}AI · {{ counter }}개의 관점{% plural %}AI · {{ counter }}개의 관점{% endblocktranslate %}</span>
-</div>
-<span class="chat-symbol" aria-hidden="true">···</span>
-</div>
+{% elif phase == 'review' %}<section class="chat-room">
+<div class="chat-top">
 <div class="current-issue" id="current-issue" role="status">{% include 'current_issue.html' %}</div>
+<button type="button" class="dock-notes" id="notes-open" data-dialog="new-issues-dialog" {% if not new_issues and not notes %}hidden{% endif %}>{% trans '사회자 메모' %} <b id="notes-count">{% with added=new_issues|length noted=notes|length %}{{ added|add:noted }}{% endwith %}</b></button>
+</div>
 <div class="chat-scroll" id="chat-scroll">
 <div id="review-steps" class="chat-flow" role="log" aria-live="polite" aria-relevant="additions">{% include 'review_steps.html' %}</div>
 <div class="chat-welcome" id="chat-welcome" {% if run.steps %}hidden{% endif %}>
@@ -83,7 +60,6 @@
 </div>
 </div>
 </div>
-<div class="skip-bar" id="skip-bar">{% include 'skip_bar.html' %}</div>
 </section>
 {% else %}<div class="final-heading">
 <span class="tag self-tag">{% blocktranslate %}{{ selected }}의 입장{% endblocktranslate %}</span>
@@ -101,6 +77,8 @@
 </span>
 <p>{% trans '토론 내용을 주의 조항으로 정리하고 있어요.' %}</p>
 </div>{% endif %}
+{% if phase != 'proposal' %}<div class="chat-dock{% if phase == 'discussion' %} step-bar{% endif %}">{% endif %}
+{% if phase == 'review' %}<div class="skip-bar" id="skip-bar">{% include 'skip_bar.html' %}</div>{% endif %}
 <div class="run-controls">
 <p id="review-progress" class="subtle" role="status">{% if phase_done %}{% trans '이 단계의 검토가 끝났어요.' %}{% elif not phase_ready %}{% trans '앞선 검토가 끝나면 이어서 살펴볼 수 있어요.' %}{% else %}{% trans '준비되면 이어서 살펴볼게요.' %}{% endif %}</p>
 <p id="review-error" class="error" role="alert">{{ run.error }}</p>
@@ -112,28 +90,29 @@
 <p>{% trans '버튼을 누를 때마다 한 입장씩 확인할 수 있어요.' %}</p>
 </noscript>
 </div>
-{% if phase == 'review' %}<section class="issues-section" id="new-issues-section" {% if not new_issues and not notes %}hidden{% endif %}>
-<div class="section-heading">
-<div>
-<span class="eyebrow">FROM THE MODERATOR</span>
-<h2>{% trans '사회자의 쟁점 메모' %}</h2>
-</div>
-<span class="subtle">{% trans '토론에서 새로 부딪힌 조항이에요. 고른 메모는 원래 쟁점 뒤에 이어서 토론해요.' %}</span>
-</div>
+{% if phase == 'review' %}<dialog class="leave-dialog policy-dialog notes-dialog" id="new-issues-dialog" aria-labelledby="new-issues-title"><div>
+<h2 id="new-issues-title">{% trans '사회자의 쟁점 메모' %}</h2>
+<p class="subtle">{% trans '토론에서 새로 부딪힌 조항이에요. 고른 메모는 원래 쟁점 뒤에 이어서 토론해요.' %}</p>
+<section class="issues-section" id="new-issues-section" {% if not new_issues and not notes %}hidden{% endif %}>
 <div id="new-issues" class="issue-grid">{% include 'new_issues.html' %}</div>
-</section>{% endif %}
-<div class="page-action" id="phase-next" {% if not phase_done %}hidden{% endif %}>{% if phase == 'discussion' %}<span class="subtle">{% trans '쟁점마다 서로의 입장을 맞대어 봐요.' %}</span>
-<a class="primary" href="?page=review&start=1">{% trans '쟁점 토론 보기' %} <span>→</span>
-</a>{% elif phase == 'review' %}<span class="subtle">{% trans '토론 내용을 내 입장에서 정리해요.' %}</span>
-<a class="primary" href="?page=proposal&start=1">{% trans '주의 조항 보기' %} <span>→</span>
-</a>{% else %}<span class="subtle">{% trans 'AI가 정리한 내용이고, 쪽 번호는 파일의 쪽 순서라 문서에 인쇄된 번호와 다를 수 있어요. 법률·세무 자문이 아니니 공식 기관에서 확인하세요.' %}</span>
-<a class="primary" href="{% url 'home' %}">{% trans '새 문서 살펴보기' %} <span>↗</span>
-</a>{% endif %}</div>
+</section>
+<div class="leave-actions">
+<button type="button" class="secondary" data-close>{% trans '닫기' %}</button>
+</div>
+</div></dialog>{% endif %}
 {% if phase == 'proposal' and complete %}<div class="page-action">
 <span class="subtle">{% trans '단일 프롬프트 답변과 비교해 평가할 수 있어요.' %}</span>
 <a class="secondary" href="{% url 'compare' run.pk %}">{% trans '두 결과 비교하기' %}</a>
 </div>{% endif %}
 {% if phase == 'proposal' and complete and evidence %}{% include 'evidence.html' %}{% endif %}
+{% if phase == 'proposal' and phase_done %}<p class="subtle final-note">{% trans 'AI가 정리한 내용이고, 쪽 번호는 파일의 쪽 순서라 문서에 인쇄된 번호와 다를 수 있어요. 법률·세무 자문이 아니니 공식 기관에서 확인하세요.' %}</p>{% endif %}
+<div class="page-action{% if phase == 'proposal' %} to-end{% endif %}" id="phase-next" {% if not phase_done %}hidden{% endif %}>{% if phase == 'discussion' %}<span class="subtle">{% trans '쟁점마다 서로의 입장을 맞대어 봐요.' %}</span>
+<a class="primary" href="?page=review&start=1">{% trans '쟁점 토론 보기' %} <span>→</span>
+</a>{% elif phase == 'review' %}<span class="subtle">{% trans '토론 내용을 내 입장에서 정리해요.' %}</span>
+<a class="primary" href="?page=proposal&start=1">{% trans '주의 조항 보기' %} <span>→</span>
+</a>{% else %}<a class="primary" href="{% url 'home' %}">{% trans '새 문서 살펴보기' %} <span>↗</span>
+</a>{% endif %}</div>
+{% if phase != 'proposal' %}</div>{% endif %}
 </div>
 </div>
 {% endif %}

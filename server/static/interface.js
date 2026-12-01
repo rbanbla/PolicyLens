@@ -1,3 +1,9 @@
+// Some Android browsers size 100vh to the screen behind their toolbars and system buttons;
+// the debate screen fits the height the visitor can actually see instead.
+const fitHeight = () => document.documentElement.style.setProperty('--app-height', `${window.innerHeight}px`);
+fitHeight();
+window.addEventListener('resize', fitHeight);
+
 (() => {
   const form = document.querySelector('[data-upload-form]');
   if (!form) return;
@@ -70,50 +76,23 @@ if (!document.querySelector('[data-reading]')?.hidden) showReading();  // Drawn 
     if (start.dataset.sent) return event.preventDefault();
     start.dataset.sent = '1';
     event.submitter.textContent = start.dataset.busy;
+    box.querySelector('dialog[open]')?.close();  // A modal sits above the reading screen.
     showReading();
   });
   // Loaded after the page, so a slow briefing API never holds up the upload form.
   fetch(box.dataset.url, {credentials: 'same-origin'})
     .then(response => response.ok ? response.text() : '')
-    .then(html => {
-      box.innerHTML = html;
-      const slider = box.querySelector('[data-latest-slider]');
-      if (slider) slide(slider);
-    })
+    .then(html => {box.innerHTML = html;})
     .catch(() => {});
-
-  function slide(slider) {
-    const track = slider.querySelector('.latest-track');
-    const slides = [...slider.querySelectorAll('[data-slide]')];
-    const dots = [...slider.querySelectorAll('[data-dot]')];
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let index = 0;
-    function open(slide, show) {
-      slide.querySelector('[data-open]').setAttribute('aria-expanded', show);
-      slide.querySelector('.latest-detail').hidden = !show;
-    }
-    function go(next) {
-      slides.forEach(slide => open(slide, false));
-      index = (next + slides.length) % slides.length;
-      track.style.transform = `translateX(${-100 * index}%)`;
-      slides.forEach((slide, i) => {slide.inert = i !== index;});  // Off-screen cards stay out of the tab order.
-      dots.forEach((dot, i) => dot.setAttribute('aria-current', i === index));
-    }
-    slider.addEventListener('click', event => {
-      const card = event.target.closest('[data-open]');
-      if (card) open(card.closest('[data-slide]'), card.getAttribute('aria-expanded') !== 'true');
-      if (event.target.closest('[data-close]')) open(event.target.closest('[data-slide]'), false);
-      const dot = event.target.closest('[data-dot]');
-      if (dot) go(dots.indexOf(dot));
-    });
-    go(0);
-    if (still || slides.length < 2) return;
-    setInterval(() => {
-      // Pointing at it, moving through it by keyboard, or reading an opened card holds the slide where it is.
-      if (!slider.matches(':hover') && !slider.querySelector(':focus-visible, [aria-expanded="true"]')) go(index + 1);
-    }, 4000);
-  }
 })();
+
+// A button names the popup it opens (a latest policy, the document text); its close button or the backdrop closes it.
+document.addEventListener('click', event => {
+  const opener = event.target.closest('[data-dialog]');
+  if (opener) return document.getElementById(opener.dataset.dialog).showModal();
+  const dialog = event.target.closest('dialog.policy-dialog');
+  if (dialog && (event.target === dialog || event.target.closest('[data-close]'))) dialog.close();
+});
 
 (() => {
   // Going back to the upload step leaves this review behind, so ask first.

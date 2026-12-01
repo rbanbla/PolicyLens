@@ -12,13 +12,11 @@
 <header class="topbar">
 <a href="{% url 'home' %}" class="brand">
 <span class="brand-icon" aria-hidden="true">p<span>l</span>
-</span>PolicyLens<span class="brand-caption">{% trans '내 입장에서 읽는 정책' %}</span>
+</span>PolicyLens
 </a>
+{% block journey %}{% endblock %}
 <div class="topbar-end">
-<span class="header-note">
-<i>
-</i> <span>{% trans '서로 다른 입장, 더 선명한 정책' %}</span></span>
-{% block lang_switch %}{% endblock %}
+{% block lang_switch %}{# A review keeps the language it started in, so later pages only show it. #}<span class="lang-current" lang="{{ LANGUAGE_CODE }}">{% if LANGUAGE_CODE == 'en' %}English{% else %}한국어{% endif %}</span>{% endblock %}
 </div>
 </header>
 <main class="workspace">{% block content %}{% endblock %}</main>

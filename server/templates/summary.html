@@ -1,5 +1,4 @@
 {% load i18n %}<div class="page-intro">
-<span class="eyebrow">DOCUMENT BRIEF</span>
 <h1>{% trans '먼저, 핵심부터.' %}</h1>
 <p class="lead">{% trans '문서가 말하는 것과 내게 중요한 것을 함께 살펴봐요.' %}</p>
 </div>
@@ -10,16 +9,21 @@
 </div>
 <h2>{{ run.title }}</h2>
 <p>{{ run.analysis.summary }}</p>
-<details class="source">
-<summary>{% trans '문서 원문 보기' %} ↗</summary>{% for page in run.pages %}<h4>{% blocktranslate with number=forloop.counter %}{{ number }}쪽{% endblocktranslate %}</h4>
-<p class="original-text">{{ page }}</p>{% endfor %}</details>
+<button type="button" class="secondary source-open" data-dialog="source-text">{% trans '문서 원문 보기' %}</button>
+<dialog class="leave-dialog policy-dialog source-dialog" id="source-text" aria-labelledby="source-title"><div>
+<h2 id="source-title">{{ run.title }}</h2>
+<div class="policy-body source-pages" tabindex="0">{% for page in run.pages %}<h4>{% blocktranslate with number=forloop.counter %}{{ number }}쪽{% endblocktranslate %}</h4>
+<p class="original-text">{{ page }}</p>{% endfor %}</div>
+<div class="leave-actions">
+<button type="button" class="secondary" data-close>{% trans '닫기' %}</button>
+</div>
+</div></dialog>
 </section>
 <div class="section-heading role-heading">
 <div>
-<span class="eyebrow">YOUR PERSPECTIVE</span>
 <h2>{% trans '어떤 입장이 나와 가까운가요?' %}</h2>
 </div>
-<span class="subtle">{% trans '문서에서 찾은 이해관계자' %}</span>
+<span class="subtle">{% trans '선택한 입장에서 주의할 조항을 알려드려요.' %}</span>
 </div>
 <form method="post" action="{% url 'select' run.pk %}">{% csrf_token %}
 <div class="role-grid">{% for role in run.analysis.roles %}<article class="glass role-card role-{{ forloop.counter0 }}">
@@ -35,8 +39,8 @@
 </article>{% endfor %}</div>
 {% if run.personas|length %}<p class="microcopy">{% trans '역할의 시각은 NVIDIA Nemotron-Personas-Korea(CC BY 4.0)의 합성 페르소나를 참고했어요.' %}</p>{% endif %}
 {% if run.analysis.other_stakeholders %}<p class="microcopy">{% trans '함께 영향을 받는 사람들' %} · {{ run.analysis.other_stakeholders|join:', ' }}</p>{% endif %}
-<div class="page-action">{% if selected %}<a class="primary" href="?page=discussion">{% trans '쟁점 찾기 보기' %} <span>→</span>
-</a>{% else %}<span class="subtle">{% trans '선택한 입장에서 주의할 조항을 알려드려요.' %}</span>
+<div class="page-action to-end step-bar">{% if selected %}<a class="primary" href="?page=discussion">{% trans '쟁점 찾기 보기' %} <span>→</span>
+</a>{% else %}
 <button class="primary">{% trans '이 입장에서 살펴보기' %} <span>→</span>
 </button>{% endif %}</div>
 </form>

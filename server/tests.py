@@ -352,7 +352,7 @@ class ReviewFlowTests(TestCase):
         review = self.client.get(f'/reviews/{run.pk}/?page=review')
         self.assertContains(review, 'id="s2-i1"')
         self.assertContains(review, 'id="s3-i1"')
-        self.assertContains(review, 'AI · 2개의 관점')
+        self.assertContains(review, 'class="role-dot', count=2)
         self.assertEqual(self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '7'}).status_code, 302)
 
     def test_each_issue_gets_its_statements_and_opens_with_the_users_role(self):
@@ -840,7 +840,7 @@ class ReviewFlowTests(TestCase):
         for index, name in enumerate(['임차인', '임대인', '지자체']):
             self.assertContains(page, f'<strong>{name}</strong>')
             self.assertContains(page, f'역할 {index}의 한 줄 입장')
-        self.assertContains(page, '<strong>임대인</strong><span class="self-tag">내 입장</span>')
+        self.assertContains(page, '<strong>임대인</strong><span class="self-tag">나</span>')
 
     def test_every_role_needs_exactly_one_position(self):
         run = self.create_run()
@@ -1046,7 +1046,7 @@ class ReviewFlowTests(TestCase):
         run = self.completed_run(selected='1')
         self.assertContains(self.client.get(f'/reviews/{run.pk}/?page=summary'), '먼저, 핵심부터.')
         discussion = self.client.get(f'/reviews/{run.pk}/?page=discussion')
-        self.assertContains(discussion, '문서에서 찾은 쟁점')
+        self.assertContains(discussion, 'id="issue-cards"')
         self.assertContains(discussion, '입장 차이 내용')
         self.assertContains(discussion, '시행일은 자명해 제외했다.')
         self.assertContains(discussion, 'class="issue-card" id="s1-i1"')
@@ -1081,8 +1081,9 @@ class ReviewFlowTests(TestCase):
 
     def test_page_three_and_four_keep_their_layout(self):
         run = self.completed_run()
-        markers = {'discussion': ('class="document-sidebar glass"', 'id="issue-cards"', 'class="run-controls"'),
-                   'review': ('class="document-sidebar glass"', 'class="chat-room glass"', 'class="chat-header"', 'id="current-issue"', 'class="run-controls"')}
+        # Pages 3 and 4 read as one column with the roles in their header.
+        markers = {'discussion': ('class="issues-head"', 'class="role-dot role-0"', 'id="issue-cards"', 'class="run-controls"'),
+                   'review': ('class="issues-head chat-head"', 'class="chat-room"', 'id="current-issue"', 'class="chat-dock"', 'id="new-issues-dialog"', 'class="run-controls"')}
         for page, expected in markers.items():
             html = self.client.get(f'/reviews/{run.pk}/?page={page}')
             for marker in expected:
@@ -1297,7 +1298,7 @@ class ReviewFlowTests(TestCase):
         run = self.completed_run()
         priority = run.steps[-1]['result']['items'][0]['priority']
         page = self.client.get(f'/reviews/{run.pk}/?page=proposal')
-        self.assertContains(page, f'class="tag" data-priority="{priority}"')
+        self.assertContains(page, f'class="issue-rank" data-priority="{priority}"')
 
     def test_final_page_explains_page_numbers(self):
         run = self.completed_run()
@@ -2138,7 +2139,7 @@ class LanguageTests(TestCase):
         for page in pages:
             self.assertEqual(self.leftover_korean(page.content.decode().replace('한국어', ''), run), [])
         proposal = pages[3].content.decode()
-        self.assertIn('Caution: High', proposal)
+        self.assertIn('Priority High', proposal)
         self.assertIn('Concentrated discretion', proposal)
         self.assertNotIn('id="evidence"', proposal)  # Nothing cited, so no list at all.
 
@@ -2200,9 +2201,9 @@ class LatestPolicyTests(TestCase):
         cache.clear()
 
     POLICIES = [{'id': '2', 'title': '청년 월세 지원 확대', 'category': '국토교통부', 'hue': 10, 'text': TEXT,
-                 'approved': datetime(2026, 11, 6, 16, 33)},
+                 'approved': datetime(2026, 11, 6, 16, 33), 'points': ['월세 지원 대상 확대'], 'kogl': '1'},
                 {'id': '1', 'title': '청년 첫 취업지원제 신설', 'category': '고용노동부', 'hue': 200, 'text': '다른 본문',
-                 'approved': datetime(2026, 11, 5, 9, 0)}]
+                 'approved': datetime(2026, 11, 5, 9, 0), 'points': ['진로부터 취업까지 지원', '일 경험 확대'], 'kogl': '', 'body': '긴 본문'}]
 
     def test_walks_back_until_three_youth_titles_newest_first(self):
         from datetime import date
@@ -2218,6 +2219,8 @@ class LatestPolicyTests(TestCase):
         self.assertEqual([p['id'] for p in policies], ['3', '1', '5'])
         self.assertEqual(policies[1]['category'], '고용노동부')
         self.assertEqual(policies[1]['text'], '청년 일자리\n\n부제\n둘째 부제\n\n본문\xa0내용\n\n둘째 문단')
+        self.assertEqual((policies[1]['points'], policies[1]['kogl']), (['부제', '둘째 부제'], ''))
+        self.assertEqual(policies[1]['body'], '본문\xa0내용\n\n둘째 문단')
         self.assertEqual(policies[1]['hue'], policies[2]['hue'])
         self.assertNotEqual(policies[0]['hue'], policies[1]['hue'])
 
@@ -2228,19 +2231,21 @@ class LatestPolicyTests(TestCase):
         self.assertContains(page, 'data-latest data-url="/latest/"')
         self.assertContains(page, '<form id="latest-start" method="post" hidden')
 
-    def test_latest_shows_sliding_cards_from_a_cached_list(self):
+    def test_latest_lists_the_policies_from_a_cached_list(self):
         with patch('server.views.newest_youth_policies', return_value=self.POLICIES) as fetch:
             page = self.client.get('/latest/')
             self.client.get('/latest/')
         self.assertEqual(fetch.call_count, 1)
         self.assertContains(page, '살펴볼 문서가 없으신가요?')
-        self.assertContains(page, 'data-latest-slider')
         self.assertContains(page, '<span class="policy-meta"><span class="policy-category" style="--hue:10">국토교통부</span><small>2026.11.06</small></span>')
         self.assertContains(page, '<strong>청년 월세 지원 확대</strong>')
-        # Picking a card only opens its full text; starting needs the confirm button.
-        self.assertContains(page, '<div class="policy-text">다른 본문</div>')
+        # Picking a card only opens a popup with its key points and one source line; starting needs the confirm button.
+        self.assertContains(page, '<ul class="policy-points"><li>진로부터 취업까지 지원</li><li>일 경험 확대</li></ul>')
+        self.assertContains(page, '출처: 정책브리핑(www.korea.kr) · 공공누리 제1유형</p>')
+        self.assertContains(page, '출처: 정책브리핑(www.korea.kr)</p>')  # No 공공누리 type, no type shown.
+        self.assertContains(page, '<div class="policy-body" tabindex="0">긴 본문</div>')
+        self.assertNotContains(page, '다른 본문')  # The full text with its notice is for analysis, not for the popup.
         self.assertContains(page, '<button class="primary" form="latest-start" name="policy" value="2">')
-        self.assertContains(page, 'data-dot', count=2)
 
     def test_picked_policy_becomes_the_reviewed_document(self):
         with patch('server.views.newest_youth_policies', return_value=self.POLICIES), \
@@ -2303,3 +2308,19 @@ class DummyModeTests(TestCase):
             self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '0'})
         run.refresh_from_db()
         self.assertIn('모델 제공자 설정이 변경', run.error)
+
+
+class DemoPasswordTests(SimpleTestCase):
+    def test_a_set_password_guards_every_page_but_the_health_probe(self):
+        with patch.dict('os.environ', {'POLICYLENS_DEMO_PASSWORD': 'pw'}), patch('server.views.latest_policies', return_value=[]):
+            client = Client()
+            asked = client.get('/latest/')
+            self.assertEqual(asked.status_code, 401)
+            self.assertContains(asked, 'type="password"', status_code=401)  # A form in the page: in-app browsers never show a login box.
+            self.assertEqual(client.post('/latest/', {'password': 'wrong'}).status_code, 401)
+            self.assertEqual(client.get('/healthz').status_code, 200)
+            entered = client.post('/latest/?a=1&b=2', {'password': 'pw'})
+            self.assertRedirects(entered, '/latest/?a=1&b=2', fetch_redirect_response=False)
+            self.assertEqual(client.get('/latest/').status_code, 200)  # The signed cookie lets the visitor stay in.
+        with patch('server.views.latest_policies', return_value=[]):
+            self.assertEqual(Client().get('/latest/').status_code, 200)  # Unset, nothing is asked.

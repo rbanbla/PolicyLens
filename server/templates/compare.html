@@ -1,8 +1,7 @@
 {% extends 'base.html' %}{% load i18n %}
+{% block journey %}{% include 'journey.html' %}{% endblock %}
 {% block content %}
-{% include 'journey.html' %}
 <div class="page-intro compact">
-<span class="eyebrow">A / B COMPARE</span>
 <h1>{% trans '어느 결과가 더 도움이 되나요?' %}</h1>
 <p class="lead">{% trans '같은 문서와 같은 입장으로 만든 두 결과예요. 평가를 저장하면 어느 쪽이 어떤 방식인지 알려드려요.' %}</p>
 </div>

@@ -1281,3 +1281,34 @@ msgstr "Please choose the more helpful result."
 
 #~ msgid "입장 나누기 보기"
 #~ msgstr "View shared positions"
+
+msgid "문서를 넣으면 토론을 통해 나에게 불리하게 적용될 수 있는 지점을 함께 살펴봐요."
+msgstr "Add a document, and a debate between roles shows where it could work against you."
+
+msgid "출처: 정책브리핑(www.korea.kr)"
+msgstr "Source: Korea Policy Briefing (www.korea.kr)"
+
+#, python-format
+msgid "공공누리 제%(type)s유형"
+msgstr "KOGL Type %(type)s"
+
+msgid "최신 청년 문서로 시작해보세요!"
+msgstr "Start with the latest youth policy news!"
+
+msgid "참여 입장"
+msgstr "Roles"
+
+#, python-format
+msgid "쟁점 <strong>%(counter)s개</strong>를 찾았어요"
+msgid_plural "쟁점 <strong>%(counter)s개</strong>를 찾았어요"
+msgstr[0] "Found <strong>%(counter)s issue</strong>"
+msgstr[1] "Found <strong>%(counter)s issues</strong>"
+
+msgid "중요도"
+msgstr "Priority"
+
+msgid "쟁점 메모에 남겼어요"
+msgstr "Saved to the issue notes"
+
+msgid "사회자 메모"
+msgstr "Moderator notes"
