@@ -1,8 +1,13 @@
-{% load i18n %}<div class="page-intro">
+{% load i18n %}<form method="post" action="{% url 'select' run.pk %}">{% csrf_token %}
+<div class="page-intro">
 <h1>{% trans '먼저, 핵심부터.' %}</h1>
 <p class="lead">{% trans '문서가 말하는 것과 내게 중요한 것을 함께 살펴봐요.' %}</p>
 </div>
-<section class="glass brief-card">
+<div class="summary-layout">
+<aside class="paper" aria-label="{% trans '문서 원문' %}" tabindex="0"><small>{% blocktranslate with page=1 %}{{ page }}쪽{% endblocktranslate %}</small>
+<p class="original-text">{{ run.pages.0 }}</p></aside>
+<div>
+<section class="brief-card">
 <div class="section-heading">
 <span class="tag">{{ run.analysis.document_type }}</span>
 <span class="subtle">{% blocktranslate count counter=run.pages|length %}{{ counter }}쪽{% plural %}{{ counter }}쪽{% endblocktranslate %}</span>
@@ -25,7 +30,6 @@
 </div>
 <span class="subtle">{% trans '선택한 입장에서 주의할 조항을 알려드려요.' %}</span>
 </div>
-<form method="post" action="{% url 'select' run.pk %}">{% csrf_token %}
 <div class="role-grid">{% for role in run.analysis.roles %}<article class="glass role-card role-{{ forloop.counter0 }}">
 <label class="role-choice">
 <input type="radio" name="role" value="{{ forloop.counter0 }}" {% if run.selected_role == forloop.counter0 %}checked{% endif %} {% if selected %}disabled{% else %}required{% endif %}>
@@ -39,6 +43,8 @@
 </article>{% endfor %}</div>
 {% if run.personas.0.profile %}<p class="microcopy">{% trans '역할의 시각은 AI가 지어낸 가상 인물을 참고했어요.' %}</p>{% elif run.personas|length %}<p class="microcopy">{% trans '역할의 시각은 NVIDIA Nemotron-Personas-Korea(CC BY 4.0)의 합성 페르소나를 참고했어요.' %}</p>{% endif %}
 {% if run.analysis.other_stakeholders %}<p class="microcopy">{% trans '함께 영향을 받는 사람들' %} · {{ run.analysis.other_stakeholders|join:', ' }}</p>{% endif %}
+</div>
+</div>
 <div class="page-action to-end step-bar">{% if selected %}<a class="primary" href="?page=discussion">{% trans '쟁점 찾기 보기' %} <span>→</span>
 </a>{% else %}
 <button class="primary">{% trans '이 입장에서 살펴보기' %} <span>→</span>

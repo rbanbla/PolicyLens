@@ -24,6 +24,7 @@ from .agents.planning import next_phase, next_stage
 from .agents.progress import evidence, pipeline_text, plain_text
 from .agents.schemas import BASELINE_ITEMS, report
 from .agents.runner import MAX_TOOL_ROUNDS, for_model
+from .agents.progress import marked_pages
 from .agents.tools.documents import align_citations, check_quote, flagged_lines
 from . import background
 from .agents.tools import embedding
@@ -1051,7 +1052,7 @@ class ReviewFlowTests(TestCase):
         self.assertNotContains(proposal, '이렇게 바꿔보세요')
         self.assertNotContains(proposal, 'id="s2-i1"')
 
-    def test_cautions_sort_by_priority_and_only_high_opens(self):
+    def test_cautions_sort_by_priority_and_show_the_debate_behind_them(self):
         run = self.create_run()
         self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
         self.run_steps(run, 6)
@@ -1062,7 +1063,41 @@ class ReviewFlowTests(TestCase):
         run.refresh_from_db()
         self.assertEqual([item['issue'] for item in run.steps[-1]['result']['items']], ['높은 조항', '낮은 조항'])
         page = self.client.get(f'/reviews/{run.pk}/?page=proposal')
-        self.assertContains(page, '<details class="source" open>', count=1)
+        self.assertContains(page, '공고문 확인', count=2)  # What to check is never folded away.
+        self.assertContains(page, '<section class="trail"', count=2)
+        self.assertContains(page, '<a href="?page=review#s2-i1">연결된 입장 · 임차인 ↗</a>\n<p>기준 공개 요청</p>', count=2)  # The statement behind the clause, in its own words.
+
+    def test_caution_shows_how_its_issue_closed(self):
+        run = self.completed_run()
+        close = next(step for step in run.steps if step['stage'] == 'issue_close')
+        page = self.client.get(f'/reviews/{run.pk}/?page=proposal').content.decode()
+        self.assertIn(f"<strong>쟁점 01</strong> {close['moderator']['summary']}", page)
+
+    def test_the_document_marks_each_disputed_clause(self):
+        pages = ['앞 문장.\n임차인은  월세를\n지원받는다. 뒤 문장.', '둘째 쪽']
+        quote = lambda page, text: {'citation': {'page': page, 'quote': text}}
+        marked = marked_pages(pages, [quote(1, '임차인은 월세를 지원받는다.'), quote(1, '지원받는다. 뒤 문장.')])
+        self.assertEqual([page['number'] for page in marked], [1])  # Only the cited page.
+        self.assertEqual(''.join(part['text'] for part in marked[0]['parts']), pages[0])  # Nothing of the page is lost, overlapping quotes included.
+        self.assertEqual([(part['number'], part['text']) for part in marked[0]['parts'] if 'number' in part],
+                         [(1, '임차인은  월세를\n지원받는다.'), (2, ' 뒤 문장.')])
+        self.assertEqual(marked_pages(pages, [quote(1, '원문에 없는 문장')])[0]['parts'], [{'text': pages[0]}])
+        run = self.completed_run()
+        self.assertContains(self.client.get(f'/reviews/{run.pk}/?page=discussion'), '<mark id="mark-1" data-number="1">임차인은 월세를 지원받는다.</mark>')
+
+    def test_the_debate_stage_shows_the_issues_and_who_spoke(self):
+        run = self.create_run()
+        self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
+        self.run_steps(run, 3, two_issues)
+        stage = self.client.get(f'/reviews/{run.pk}/status/', HTTP_ACCEPT='application/json').json()['current_issue_html']
+        self.assertEqual(re.findall(r'<li class="is-(\w+)"><b>(\d)</b>', stage), [('now', '1'), ('next', '2')])
+        self.assertEqual(stage.count('발언 1번 · 반박'), 2)
+        self.assertEqual(stage.count('아직 말하지 않았어요'), 1)
+        self.assertIn('임차인은 월세를 지원받는다.', stage)
+        self.run_to_end(run, two_issues)
+        ended = self.client.get(f'/reviews/{run.pk}/status/', HTTP_ACCEPT='application/json').json()['current_issue_html']
+        self.assertEqual(re.findall(r'<li class="is-(\w+)"', ended), ['done', 'done'])
+        self.assertIn('새 의견이 없어요', ended)
 
     def test_page_three_and_four_keep_their_layout(self):
         run = self.completed_run()
@@ -2079,6 +2114,7 @@ class LanguageTests(TestCase):
         return self.completed_run(EN_ANALYSIS, **extra)
 
     def leftover_korean(self, html, run):
+        html = re.sub(r'</?mark[^>]*>', '', html)  # Highlights cut the document's own text.
         for text in sorted(strings([run.title, run.pages, run.analysis, run.personas, run.steps, run.baseline, run.baseline_items, run.evaluation]), key=len, reverse=True):
             html = html.replace(text, '')
         return re.findall(r'[가-힣]+', html)

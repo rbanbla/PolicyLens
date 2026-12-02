@@ -1,2 +1,9 @@
-{% load i18n %}{% if current.ended %}<span class="eyebrow">{% trans '토론을 마쳤어요.' %}</span>{% elif current %}<span class="eyebrow">{% trans '지금 토론 중인 쟁점' %}</span>
-<strong>{% blocktranslate with number=current.number|stringformat:'02d' %}쟁점 {{ number }}{% endblocktranslate %} · {{ current.issue }}</strong>{% endif %}
+{% load i18n %}{% if current.board %}<ol class="board">{% for issue in current.board %}<li class="is-{{ issue.state }}"><b>{{ issue.number }}</b>{% if current.ended %}<div><strong>{{ issue.issue }}</strong>{% if issue.closing %}<p>{{ issue.closing }}</p>{% endif %}</div>{% else %}<span>{{ issue.issue }}</span>{% endif %}</li>{% endfor %}</ol>{% endif %}
+{% if current.ended %}<span class="eyebrow">{% trans '토론을 마쳤어요.' %}</span>{% elif current %}<span class="eyebrow">{% trans '지금 토론 중인 쟁점' %}</span>
+<strong class="stage-title">{% blocktranslate with number=current.number|stringformat:'02d' %}쟁점 {{ number }}{% endblocktranslate %} · {{ current.issue }}</strong>
+{% if current.citation.quote %}<blockquote class="stage-clause"><span>{{ current.citation.quote }}</span><small>{% blocktranslate with page=current.citation.page %}{{ page }}쪽{% endblocktranslate %}</small></blockquote>{% endif %}
+{% if current.question %}<p class="stage-question"><span>{% trans '토론에서 확인할 것' %}</span>{{ current.question }}</p>{% endif %}
+<ul class="members">{% for member in current.members %}<li class="role-{{ member.index }}{% if member.is_self %} is-self{% endif %}{% if member.is_low %} is-low{% endif %}">
+<strong>{{ member.name }}</strong>{% if member.is_self %}<span class="self-tag">{% trans '나' %}</span>{% endif %}
+<small>{% if member.said %}{% blocktranslate count counter=member.said %}발언 {{ counter }}번{% plural %}발언 {{ counter }}번{% endblocktranslate %}{% if member.response %} · {% trans member.response %}{% endif %}{% elif member.is_low %}{% trans '관련 낮음' %}{% else %}{% trans '아직 말하지 않았어요' %}{% endif %}</small>
+</li>{% endfor %}</ul>{% endif %}

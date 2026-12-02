@@ -4,6 +4,7 @@ from django.utils.translation import gettext as _, gettext_noop
 
 from .memory.context import added_issues, all_issues, issue_of, numbered_steps, opener, pending_issue
 from .planning import MIN_BEFORE_SKIP, next_phase, next_stage, phase_of
+from .tools.documents import clean
 
 LABELS = {'independent': gettext_noop('입장 살펴보기'), 'issues': gettext_noop('쟁점 정리'), 'debate': gettext_noop('쟁점 토론'), 'issue_close': gettext_noop('쟁점 마무리'), 'close': gettext_noop('토론 마무리'), 'final': gettext_noop('주의 조항 정리')}
 
@@ -23,9 +24,30 @@ def issue_result(steps):
     return next((step['result'] for step in steps if step['stage'] == 'issues'), {})
 
 
+def marked_pages(pages, items):
+    # The cited pages cut where a quote begins and ends, so the page can be drawn with the clauses highlighted.
+    # Quotes are matched the way check_quote matches them, without spaces and look-alike marks, then mapped back to the page's own text.
+    marked = []
+    for number, page in enumerate(pages, 1):
+        quotes = [(n, clean(item['citation']['quote'])) for n, item in enumerate(items, 1) if item.get('citation', {}).get('page') == number]
+        if not quotes:
+            continue
+        kept = [i for i, char in enumerate(page) if clean(char)]
+        text = ''.join(page[i] for i in kept)
+        spans = sorted((kept[at], kept[at + len(quote) - 1] + 1, n) for n, quote in quotes if quote and (at := text.find(quote)) >= 0)
+        parts, end = [], 0
+        for start, stop, n in spans:
+            start = max(start, end)  # Two issues may cite overlapping words; the later one marks what is left.
+            parts += [{'text': page[end:start]}, {'text': page[start:max(start, stop)], 'number': n}]
+            end = max(end, stop)
+        marked.append({'number': number, 'parts': parts + [{'text': page[end:]}]})
+    return marked
+
+
 def issue_cards(run, steps):
-    # Page 3: each issue with every role's one-line opening position under it.
+    # Page 3: the document with the disputed clauses marked, and each issue with every role's one-line opening position.
     result = issue_result(steps)
+    result = {**result, 'document': marked_pages(run.pages, result.get('items', []))}
     roles = run.analysis.get('roles', [])
     for item in result.get('items', []):
         for position in item.get('positions', []):
@@ -59,14 +81,40 @@ def current_issue(run):
     if not issues:
         return None
     if steps[-1]['stage'] in ('close', 'final'):
-        return {'ended': True}
+        return {'ended': True, 'board': issue_board(steps, issues, None)}
     pending, said = pending_issue(steps + added_issues(run))
+    debate = [step for step in steps if step['stage'] == 'debate' and 'moderator' in step]
+    if not pending and not debate:
+        return None
+    issue = issues[pending['id'] if pending else issue_of(debate[-1])]
+    issue = {**issue, 'board': issue_board(steps, issues, issue['id']), 'members': issue_members(run, issue, debate)}
     if pending:
         # The user may move on once the issue has had enough statements; the last issue then ends the debate.
-        return {**issues[pending['id']], 'can_skip': said >= MIN_BEFORE_SKIP and next_stage(run.steps) == 'debate',
-                'remaining': max(MIN_BEFORE_SKIP - said, 0), 'is_last': pending['id'] == list(issues)[-1]}
-    debate = [step for step in steps if step['stage'] == 'debate' and 'moderator' in step]
-    return issues[issue_of(debate[-1])] if debate else None
+        issue.update(can_skip=said >= MIN_BEFORE_SKIP and next_stage(run.steps) == 'debate',
+                     remaining=max(MIN_BEFORE_SKIP - said, 0), is_last=pending['id'] == list(issues)[-1])
+    return issue
+
+
+def issue_board(steps, issues, now):
+    # Every issue of the debate in order: done, under debate or still to come, with the closing words of the ones that are closed.
+    closings, order = issue_closings(steps), list(issues)
+    at = order.index(now) if now else len(order)
+    return [{**issue, 'state': 'done' if n < at else 'now' if n == at else 'next', 'closing': closings.get(key, '')}
+            for n, (key, issue) in enumerate(issues.items())]
+
+
+def issue_closings(steps):
+    return {step['moderator']['closed']: step['moderator']['summary'] for step in steps if step['stage'] == 'issue_close'}
+
+
+def issue_members(run, issue, debate):
+    # Who takes part in the issue under debate, how often they spoke and how they last answered.
+    members = []
+    for index, role in enumerate(run.analysis['roles']):
+        said = [step['result']['items'][0] for step in debate if step['role'] == index and issue_of(step) == issue['id']]
+        members.append({'index': index, 'name': role['name'], 'is_self': index == run.selected_role, 'is_low': index in issue.get('low_relevance', []),
+                        'said': len(said), 'response': said[-1].get('response', '') if said else ''})
+    return members
 
 
 def is_complete(run):
@@ -92,6 +140,9 @@ def display_steps(run):
         previous = issue or previous
         for item in step['result']['items']:
             item['references'] = [reference(run, steps, target) for target in item.get('target_ids', [])]
+            if stage == 'final':  # Page 5 shows the statements a caution clause came from and how those issues closed.
+                cited = {ref['issue_id'] for ref in item['references'] if ref.get('issue_id')}
+                item['closings'] = [{**issues[key], 'closing': text} for key, text in issue_closings(steps).items() if key in cited and key in issues]
             item['sources'] = resolved(item, known)
     return steps
 
@@ -101,8 +152,11 @@ def reference(run, steps, target):
     if target.startswith('note-'):
         return {'id': target, 'page': 'review', 'note': True}  # An added note's card sits under the debate.
     source = steps[int(target.split('-')[0][1:]) - 1]
-    return {'id': target, 'page': phase_of(source['stage']),
-            'speaker': speaker_name(run, source['role']) if source['role'] is not None else ''}
+    item = next((item for item in source['result']['items'] if item['id'] == target), {})
+    return {'id': target, 'page': phase_of(source['stage']), 'role': source['role'], 'is_self': source['role'] is not None and source['role'] == run.selected_role,
+            'speaker': speaker_name(run, source['role']) if source['role'] is not None else '',
+            'issue_id': issue_of(source) if source['stage'] == 'debate' and 'moderator' in source else '',
+            'text': item.get('request') or item.get('reason', '')}
 
 
 def progress(run):

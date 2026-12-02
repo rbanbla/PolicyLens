@@ -11,8 +11,8 @@
 {% elif phase == 'summary' %}{% include 'summary.html' %}
 {% else %}
 <header class="issues-head{% if phase == 'review' %} chat-head{% endif %}">
-<span class="subtle">{{ run.analysis.document_type }} · {% blocktranslate count counter=run.pages|length %}{{ counter }}쪽{% plural %}{{ counter }}쪽{% endblocktranslate %}</span>
-<h1>{{ run.title }}</h1>
+<span class="subtle">{% if phase != 'review' %}{{ run.title }} · {% endif %}{{ run.analysis.document_type }} · {% blocktranslate count counter=run.pages|length %}{{ counter }}쪽{% plural %}{{ counter }}쪽{% endblocktranslate %}</span>
+<h1>{% if phase == 'discussion' %}{% trans '이 조항들을 두고 토론이 열려요' %}{% elif phase == 'proposal' %}{% trans '내 입장에서 주의할 조항' %}{% else %}{{ run.title }}{% endif %}</h1>
 <div class="issues-meta">
 <span>{% trans '참여 입장' %}</span>{% for role in run.analysis.roles %}<span class="role-dot role-{{ forloop.counter0 }}">{{ role.name }}{% if run.selected_role == forloop.counter0 %}<span class="self-tag">{% trans '나' %}</span>{% endif %}</span>{% endfor %}
 </div>
@@ -34,14 +34,14 @@
 </div>
 </section>
 {% elif phase == 'review' %}<section class="chat-room">
+<aside class="stage" id="current-issue" aria-label="{% trans '지금 토론 중인 쟁점' %}">{% include 'current_issue.html' %}</aside>
+<div class="chat-main">
 <div class="chat-top">
-<div class="current-issue" id="current-issue" role="status">{% include 'current_issue.html' %}</div>
 <button type="button" class="dock-notes" id="notes-open" data-dialog="new-issues-dialog" {% if not new_issues and not notes %}hidden{% endif %}>{% trans '사회자 메모' %} <b id="notes-count">{% with added=new_issues|length noted=notes|length %}{{ added|add:noted }}{% endwith %}</b></button>
 </div>
 <div class="chat-scroll" id="chat-scroll">
 <div id="review-steps" class="chat-flow" role="log" aria-live="polite" aria-relevant="additions">{% include 'review_steps.html' %}</div>
 <div class="chat-welcome" id="chat-welcome" {% if run.steps %}hidden{% endif %}>
-<span class="welcome-symbol">✧</span>
 <p>{% blocktranslate trimmed %}서로의 입장이 만나면<br>문서가 더 선명해져요.{% endblocktranslate %}</p>
 </div>
 <div id="typing-message" class="chat-message typing-message" hidden>
@@ -60,10 +60,10 @@
 </div>
 </div>
 </div>
+</div>
 </section>
 {% else %}<div class="final-heading">
 <span class="tag self-tag">{% blocktranslate %}{{ selected }}의 입장{% endblocktranslate %}</span>
-<h2>{% trans '주의 조항' %}</h2>
 </div>
 <div id="review-steps" class="proposal-list">{% include 'review_steps.html' %}</div>
 <div id="typing-message" class="final-wait" hidden>

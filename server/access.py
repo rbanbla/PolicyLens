@@ -4,9 +4,9 @@ from django.http import HttpResponse, HttpResponseRedirect
 
 COOKIE = 'policylens_demo'
 PAGE = '''<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PolicyLens</title>
-<style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#f5f7fa;font:15px -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;color:#202d39}}
-form{{display:grid;gap:12px;width:min(320px,calc(100% - 48px));padding:28px;border-radius:20px;background:#fff;box-shadow:0 12px 46px rgba(62,83,115,.08)}}
-input,button{{font:inherit;padding:12px 14px;border-radius:12px;border:1px solid #dce1e8}}button{{border:0;background:#3478f6;color:#fff;font-weight:600}}p{{margin:0;color:#b4473c;font-size:13px}}</style></head>
+<style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#F4F6FA;font:15px -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;color:#172B4D}}
+form{{display:grid;gap:12px;width:min(320px,calc(100% - 48px));padding:28px;border-radius:6px;background:#fff;border:1px solid #D5DCE8}}
+input,button{{font:inherit;padding:12px 14px;border-radius:6px;border:1px solid #D5DCE8}}button{{border:0;background:#172B4D;color:#fff;font-weight:600}}p{{margin:0;color:#B3261E;font-size:13px}}</style></head>
 <body><form method="post"><strong>PolicyLens</strong><input type="password" name="password" placeholder="비밀번호 · Password" autofocus required>{error}<button>들어가기 · Enter</button></form></body></html>'''
 
 

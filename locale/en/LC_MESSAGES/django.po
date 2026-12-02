@@ -1316,3 +1316,26 @@ msgstr "Saved to the issue notes"
 
 msgid "사회자 메모"
 msgstr "Moderator notes"
+
+msgid "문서 원문"
+msgstr "Document text"
+
+msgid "토론에서 확인할 것"
+msgstr "What the debate should settle"
+
+msgid "아직 말하지 않았어요"
+msgstr "Has not spoken yet"
+
+msgid "이 조항들을 두고 토론이 열려요"
+msgstr "These clauses open the debate"
+
+msgid "내 입장에서 주의할 조항"
+msgstr "Clauses to watch from my side"
+
+msgid "이 조항과 이어진 토론"
+msgstr "The debate linked to this clause"
+
+msgid "발언 %(counter)s번"
+msgid_plural "발언 %(counter)s번"
+msgstr[0] "Spoke %(counter)s time"
+msgstr[1] "Spoke %(counter)s times"

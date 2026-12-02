@@ -14,6 +14,13 @@
     }
     target.scrollIntoView({behavior: reducedMotion ? 'instant' : 'smooth', block: 'center'});
   }
+  // Page 3 opens its document at the first marked clause, not at the title. Runs again when the issues arrive.
+  function showFirstMark() {
+    const mark = document.querySelector('.bout-layout .paper mark');
+    const paper = mark?.closest('.paper');
+    if (paper) paper.scrollTop += mark.getBoundingClientRect().top - paper.getBoundingClientRect().top - 60;
+  }
+  showFirstMark();
   window.addEventListener('hashchange', revealReference);
   // A second click on the same link fires no hashchange, yet its popup may have been closed since.
   document.addEventListener('click', event => {
@@ -22,6 +29,7 @@
   });
   revealReference();
   if (!form) return;
+  if (scroll && !location.hash) scroll.scrollTop = scroll.scrollHeight;  // A debate still going on opens at its latest statement.
 
   const button = form.querySelector('button');
   const cursor = form.elements.cursor;
@@ -76,7 +84,10 @@
       scrollToLatest(follow);
     }
     const issues = document.getElementById('issue-cards');
-    if (issues && state.issues_html) issues.innerHTML = state.issues_html;
+    if (issues && state.issues_html) {
+      issues.innerHTML = state.issues_html;
+      showFirstMark();
+    }
     const current = document.getElementById('current-issue');
     if (current) current.innerHTML = state.current_issue_html;
     const bar = document.getElementById('skip-bar');
