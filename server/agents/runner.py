@@ -9,7 +9,7 @@ from .planning import MIN_BEFORE_SKIP, last_speaker, next_stage, role_count
 from .memory.context import all_issues, assigned_claim, history, issue_of, numbered_steps, opener, pending_issue, reference_ids, spoken_roles
 from .tools.documents import align_citations, flagged_lines, numbered_pages
 from .tools import embedding
-from .tools.personas import anonymized, match_personas
+from .tools.personas import anonymized
 from .tools.notes import TOOLS as NOTE_TOOLS, note_issue
 from .tools.sources import related
 from .validation import align_phrases, keep_found_clauses, validate_moderator, validate_positions, validate_shape, validate_roles, validate_report
@@ -107,7 +107,7 @@ def analyze(run):
     if result['status'] == 'insufficient':
         raise ValueError(gettext('이해가 다른 역할을 둘 이상 찾지 못했습니다. ') + result['selection_note'])
     run.analysis = result
-    run.personas = match_personas(result['roles'])
+    run.personas = [role['persona'] for role in result['roles']]
     run.save(update_fields=['analysis', 'personas', 'calls'])
 
 def uses_sources(run, stage):
@@ -115,9 +115,11 @@ def uses_sources(run, stage):
     return stage in SOURCE_STAGES and 'evidence' in run.prompts and Source.objects.exists()
 
 def role_card(run, role):
-    # The persona is a synthetic person who stands in for the role; the role itself still comes from the document.
+    # The persona is a person the model invented to stand in for the role; the role itself still comes from the document.
     persona = run.personas[role] if role < len(run.personas) else None
-    return {**run.analysis['roles'][role], 'persona': persona and anonymized(dict(persona))}  # Runs made before names were deleted still never send one.
+    if persona and 'uuid' in persona:  # Older runs hold a dataset person; those saved before names were deleted still never send one.
+        persona = anonymized(dict(persona))
+    return {**run.analysis['roles'][role], 'persona': persona}
 
 def stage_input(run, stage, role, context, targets):
     # The speaking role gets only its own card and never learns the user's choice; the issues step, the moderator and the final step are told it.

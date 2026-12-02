@@ -42,8 +42,8 @@ def validate_roles(pages, analysis):
     for role in roles:
         if len(role['name']) > 100 or len(role['impact']) > 2000:
             raise ValueError(_('역할 이름은 100자, 설명은 2000자 이내로 작성하세요.'))
-        if not 0 <= role['persona_hint']['age_min'] <= role['persona_hint']['age_max'] <= 120:
-            raise ValueError(_('persona_hint의 나이 범위가 잘못되었습니다.'))
+        if PERSON.search(' '.join(role['persona'].values())):
+            raise ValueError(_('persona에 사람 이름(○○ 씨)을 쓰지 마세요.'))
         check_quote(pages, role['citation'])
 
 

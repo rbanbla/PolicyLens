@@ -28,7 +28,6 @@ from .agents.tools.documents import align_citations, check_quote, flagged_lines
 from . import background
 from .agents.tools import embedding
 from .agents.tools.chunks import CHUNK_CHARS, fill_missing, replace_chunks, split, youth_related
-from .agents.tools.personas import match_persona
 from .agents.tools.sources import compact, other_edition, related
 from .agents.validation import align_phrases, keep_found_clauses, validate_moderator, validate_report
 from .integrations import transport
@@ -42,7 +41,8 @@ def role(name, basis='explicit'):
     return {'name': name, 'basis': basis, 'doc_role': '문서상 위치', 'gains': '얻는 것', 'burdens': '지는 부담',
             'goal': '지키려는 것', 'red_line': '양보하기 어려운 것',
             'impact': '정책의 의미', 'why_distinct': '이해가 다름', 'citation': CITATION,
-            'persona_hint': {'age_min': 19, 'age_max': 39, 'keywords': ['월세']}}
+            'persona': {'age_group': '20대 후반', 'sex': '여자', 'occupation': '편의점 판매원', 'education': '고등학교', 'marital_status': '미혼',
+                        'profile': f'{name} 쪽에서 일하며 혼자 사는 사람이다.', 'value': '매달 나가는 돈을 미리 아는 것'}}
 
 
 ANALYSIS = {'document_type': '지원 공고', 'policy_field': '청년 주거', 'purpose': '월세 지원', 'applies_to': '청년',
@@ -140,13 +140,6 @@ def two_issues(payload, key):
 
 def report_response(payload, key):
     return response(result_for(payload))
-
-
-def persona(uuid, age, occupation, **extra):
-    fields = {'persona': f'김하늘 씨는 {occupation}로 일하는 사람입니다.', 'professional_persona': '하늘 씨는 손이 빠릅니다.', 'family_persona': '김하늘 씨가 혼자 삽니다.', 'sex': '여자',
-              'marital_status': '미혼', 'family_type': '1인 가구', 'housing_type': '다세대주택', 'education_level': '4년제 대학교',
-              'district': '서울-관악구', 'province': '서울', **extra}
-    return Persona.objects.create(uuid=uuid, age=age, occupation=occupation, **fields)
 
 
 class EmbeddingTests(SimpleTestCase):
@@ -581,12 +574,13 @@ class ReviewFlowTests(TestCase):
                 self.assertContains(page, '2~3명')
                 self.assertContains(page, '문서 분석 재시도')
 
-    def test_persona_hint_age_range_is_checked(self):
-        bad = dict(ANALYSIS, roles=[{**role('임차인'), 'persona_hint': {'age_min': 40, 'age_max': 30, 'keywords': ['월세']}}, role('임대인')])
-        with patch('server.integrations.transport.call', return_value=response(bad)) as model:
-            page = self.client.post('/', {'text': TEXT}, follow=True)
-            self.assertEqual(model.call_count, 2)
-        self.assertContains(page, '문서 분석 재시도')
+    def test_a_name_in_a_persona_goes_back_for_repair(self):
+        named = role('임차인')
+        named['persona'] = {**named['persona'], 'profile': '김하늘 씨는 혼자 산다.'}
+        with patch('server.integrations.transport.call', side_effect=[response(dict(ANALYSIS, roles=[named, role('임대인')])), response(ANALYSIS)]) as model:
+            self.client.post('/', {'text': TEXT})
+        self.assertIn('사람 이름', data_of(model.call_args_list[1].args[0])['validation_error'])
+        self.assertEqual(ReviewRun.objects.latest('id').analysis, ANALYSIS)
 
     def test_insufficient_document_explains_without_repair(self):
         result = dict(ANALYSIS, status='insufficient', roles=[], selection_note='역할 구분이 드러나지 않습니다.')
@@ -613,29 +607,29 @@ class ReviewFlowTests(TestCase):
         run = self.create_run()
         self.assertContains(self.client.get(f'/reviews/{run.pk}/'), '문서에 직접 언급되지 않은 역할이에요.', count=1)
 
-    def test_roles_get_a_matching_persona_that_agents_speak_as(self):
-        persona('young', 27, '편의점 판매원', housing_type='월세 다세대주택')
-        persona('old', 71, '하역 작업자', housing_type='월세 아파트')
+    def test_roles_get_an_invented_persona_that_agents_speak_as(self):
         run = self.create_run()
-        self.assertEqual([p and p['uuid'] for p in run.personas], ['young', None, None])  # One person per role, never reused.
-        stored = run.personas[0]
-        self.assertEqual((stored['persona'], stored['professional_persona'], stored['family_persona']),
-                         ('편의점 판매원로 일하는 사람입니다.', '손이 빠릅니다.', '혼자 삽니다.'))  # The name is deleted before anything stores or sends it.
+        invented = [r['persona'] for r in ANALYSIS['roles']]
+        self.assertEqual(run.personas, invented)
         summary = self.client.get(f'/reviews/{run.pk}/')
-        self.assertContains(summary, 'Nemotron-Personas-Korea(CC BY 4.0)')
-        for detail in ('하늘', '27세', '관악구', '편의점 판매원'):
+        self.assertContains(summary, 'AI가 지어낸 가상 인물')
+        self.assertNotContains(summary, 'Nemotron')
+        for detail in ('20대 후반', '편의점 판매원', '혼자 사는 사람', '매달 나가는 돈'):
             self.assertNotContains(summary, detail)
         self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
         model, _ = self.run_steps(run, 2)
         issues, opening = [data_of(call.args[0]) for call in model.call_args_list]
-        self.assertEqual(issues['history'], [])
-        self.assertEqual([r['persona'] and r['persona']['uuid'] for r in issues['roles']], ['young', None, None])
-        self.assertEqual(opening['acting_role']['persona']['occupation'], '편의점 판매원')
-        self.assertNotIn('하늘', json.dumps(model.call_args_list[1].args[0], ensure_ascii=False))
-        run.refresh_from_db()
-        run.personas[0]['persona'] = '김하늘 씨는 예전에 저장된 인물입니다.'
+        self.assertEqual([r['persona'] for r in issues['roles']], invented)
+        self.assertEqual(opening['acting_role']['persona'], invented[0])
+
+    def test_older_runs_keep_their_dataset_persona_without_the_name(self):
+        run = self.create_run()
+        run.personas = [None, {'uuid': 'old', 'persona': '김하늘 씨는 예전에 저장된 인물입니다.', 'professional_persona': '하늘 씨는 손이 빠릅니다.', 'family_persona': '김하늘 씨가 혼자 삽니다.'}, None]
         run.save()
-        model, _ = self.run_steps(run, 1)
+        self.assertContains(self.client.get(f'/reviews/{run.pk}/'), 'Nemotron-Personas-Korea(CC BY 4.0)')
+        self.client.post(f'/reviews/{run.pk}/select/', {'role': '1'})
+        model, _ = self.run_steps(run, 2)
+        self.assertEqual(data_of(model.call_args_list[1].args[0])['acting_role']['persona']['family_persona'], '혼자 삽니다.')
         self.assertNotIn('하늘', json.dumps([call.args[0] for call in model.call_args_list], ensure_ascii=False))
 
     def test_a_persons_name_in_a_statement_goes_back_for_repair(self):
@@ -650,16 +644,7 @@ class ReviewFlowTests(TestCase):
         self.assertIn('사람 이름', data_of(model.call_args_list[1].args[0])['validation_error'])
         self.assertEqual(run.steps[1]['result']['items'][0]['reason'], '첫 경력을 준비하는 청년은 불리합니다.')
         validate_report(['담당자 홍길동 씨에게 제출한다.'], {'summary': 's', 'items': [{**ISSUE, 'reason': '홍길동 씨에게 내야 합니다.', 'citation': {'page': 1, 'quote': '담당자 홍길동 씨에게 제출한다.'}}]}, 'issues', [])
-        self.assertEqual(run.analysis, ANALYSIS)  # The persona is kept apart from the extracted roles.
-
-    def test_persona_must_fit_age_and_a_keyword(self):
-        persona('old', 71, '하역 작업자', housing_type='월세')
-        persona('young', 25, '카페 직원', family_type='1인 가구', housing_type='월세')
-        hint = lambda *words: {'age_min': 19, 'age_max': 39, 'keywords': list(words)}
-        self.assertIsNone(match_persona(hint('하역')))
-        self.assertEqual(match_persona(hint('월세'))['uuid'], 'young')
-        self.assertIsNone(match_persona(hint('월세'), ['young']))
-        self.assertIsNone(match_persona(hint(' ')))
+        self.assertEqual(run.analysis, ANALYSIS)
 
     def test_load_personas_stores_a_sample(self):
         row = {'uuid': 'p1', 'persona': '요약', 'professional_persona': '직업', 'family_persona': '가족', 'sex': '남자', 'age': 30,

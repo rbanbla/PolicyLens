@@ -10,7 +10,7 @@ import time
 import zlib
 
 DELAY = 0.8  # Seconds per call, so typing indicators and message animations show as they would.
-ROLES = [('정책 수혜자', 'explicit', ['서울', '혼자 거주']), ('집행 기관', 'explicit', ['행정 사무원']), ('비용 부담자', 'implied', ['경영자'])]
+ROLES = [('정책 수혜자', 'explicit', '취업 준비생'), ('집행 기관', 'explicit', '행정 사무원'), ('비용 부담자', 'implied', '경영자')]
 SIGNALS = ['모호성', '재량 집중', '부담 전가']
 PRIORITIES = ['높음', '중간', '낮음']
 RESPONSES = ['반박', '제한', '수용']
@@ -46,8 +46,9 @@ def analysis(data):
               'red_line': f'{name}에게 알리지 않고 기준을 바꾸는 것은 받아들이기 어려워요.',
               'impact': f'{"추론: " if basis == "implied" else ""}{name}의 일정과 비용이 이 조항에 따라 달라져요.',
               'why_distinct': f'{name} 쪽은 같은 조항에서 다른 것을 얻고 잃어요.', 'citation': cites[index],
-              'persona_hint': {'age_min': 19, 'age_max': 39, 'keywords': keywords}}
-             for index, (name, basis, keywords) in enumerate(ROLES)]
+              'persona': {'age_group': '30대 초반', 'sex': '여자', 'occupation': occupation, 'education': '4년제 대학교', 'marital_status': '미혼',
+                          'profile': '더미 데이터: 화면 확인용으로 지어낸 인물이에요.', 'value': '더미 데이터: 일정을 미리 아는 것을 무겁게 봐요.'}}
+             for index, (name, basis, occupation) in enumerate(ROLES)]
     return {'document_type': '정책 안내문', 'policy_field': '청년', 'purpose': '더미 데이터: 정책의 목적 요약이에요.',
             'applies_to': '청년과 관련 기관', 'summary': '더미 데이터예요. 실제 모델이 아니라 화면 확인용으로 만든 요약이에요.',
             'status': 'ok', 'selection_note': '더미 데이터: 수혜자, 집행자, 부담자를 골랐어요.', 'other_stakeholders': ['지역 주민'], 'roles': roles}

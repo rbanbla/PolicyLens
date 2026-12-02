@@ -6,7 +6,7 @@ class ReviewRun(models.Model):
     title = models.CharField(max_length=200)
     pages = models.JSONField()
     analysis = models.JSONField(default=dict)
-    personas = models.JSONField(default=list)  # One Persona snapshot (or None) per role, in role order.
+    personas = models.JSONField(default=list)  # One invented persona per role, in role order; older runs hold a Persona snapshot or None.
     selected_role = models.IntegerField(null=True)
     steps = models.JSONField(default=list)
     baseline = models.TextField(blank=True)
@@ -66,7 +66,7 @@ class Chunk(models.Model):
 
 
 class Persona(models.Model):
-    """A synthetic person from NVIDIA Nemotron-Personas-Korea (CC BY 4.0), given to a role so it speaks as someone."""
+    """A synthetic person from NVIDIA Nemotron-Personas-Korea (CC BY 4.0). Only older runs took personas from here."""
     uuid = models.CharField(max_length=32, unique=True)
     persona = models.TextField()
     professional_persona = models.TextField()

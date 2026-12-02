@@ -21,6 +21,8 @@ class Command(BaseCommand):
         for doc in gold:
             for path in sorted((reviewed / 'runs').glob(f'{doc["doc_id"]}-*.json')):
                 run = json.loads(path.read_text(encoding='utf-8'))
+                for role in run['analysis']['roles']:
+                    role.pop('persona', None)  # An invented biography must not count as finding a stakeholder.
                 roles = json.dumps(run['analysis'], ensure_ascii=False)
                 people = [item['group'] for item in doc['stakeholders'] if re.search(item['match'], roles)]
                 for name, text in ((run['arm'], final_text(run)), ('단일 프롬프트', run['baseline'])):
