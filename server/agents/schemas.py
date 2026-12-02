@@ -14,12 +14,14 @@ SOURCE_STAGES = ('debate', 'final')  # The stages that receive server evidence.
 SIGNAL = enum(gettext_noop('이해 충돌'), gettext_noop('모호성'), gettext_noop('재량 집중'), gettext_noop('경계·배제'), gettext_noop('부담 전가'), gettext_noop('누락'))
 PRIORITY_ORDER = (gettext_noop('높음'), gettext_noop('중간'), gettext_noop('낮음'))
 PRIORITY = enum(*PRIORITY_ORDER)
+# One person invented per role. Written after the role card it must fit, and value after the profile it follows from.
+PERSONA = obj({field: TEXT for field in ('age_group', 'sex', 'occupation', 'education', 'marital_status', 'profile', 'value')})
 ANALYSIS = obj({
     'document_type': TEXT, 'policy_field': TEXT, 'purpose': TEXT, 'applies_to': TEXT, 'summary': TEXT,
     'status': enum('ok', 'insufficient'), 'selection_note': TEXT, 'other_stakeholders': array(TEXT),
     'roles': array(obj({'name': TEXT, 'basis': enum('explicit', 'implied'), 'doc_role': TEXT, 'gains': TEXT,
                         'burdens': TEXT, 'goal': TEXT, 'red_line': TEXT, 'impact': TEXT, 'why_distinct': TEXT, 'citation': CITATION,
-                        'persona_hint': obj({'age_min': {'type': 'integer'}, 'age_max': {'type': 'integer'}, 'keywords': array(TEXT)})})),
+                        'persona': PERSONA})),
 })
 ITEM_FIELDS = {
     # low_relevance: role indices this clause barely touches; they get no turn on the issue.
