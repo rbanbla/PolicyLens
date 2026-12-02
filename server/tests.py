@@ -1067,6 +1067,20 @@ class ReviewFlowTests(TestCase):
         self.assertContains(page, '<section class="trail"', count=2)
         self.assertContains(page, '<a href="?page=review#s2-i1">연결된 입장 · 임차인 ↗</a>\n<p>기준 공개 요청</p>', count=2)  # The statement behind the clause, in its own words.
 
+    def test_priority_says_what_its_level_means(self):
+        run = self.completed_run()
+        page = lambda name: self.client.get(f'/reviews/{run.pk}/?page={name}').content.decode()
+        note = '<strong>중요도 높음</strong> · 챙겨도 막기 어려워요'
+        self.assertIn(note, page('discussion'))
+        self.assertIn(note, page('proposal'))
+        run.steps[0]['result']['items'][0]['low_relevance'] = [run.selected_role]  # Lowered because the user's role loses nothing by it.
+        run.save()
+        self.assertIn('주로 다른 역할이 잃어요', page('discussion'))
+        run.prompts = {**run.prompts, 'issues': '이전 기준', 'final': '이전 기준'}
+        run.save()
+        for name in ('discussion', 'proposal'):
+            self.assertIn('<strong>중요도 높음</strong></small>', page(name))  # Graded by the older rule, which the note does not describe.
+
     def test_summary_shows_every_page_of_the_document(self):
         run = self.create_run()
         run.pages = [TEXT, '둘째 쪽 본문']

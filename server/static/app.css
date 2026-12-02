@@ -731,22 +731,53 @@ blockquote small {
   scroll-margin-top:84px
 }
 .issue-rank {
+  --level:var(--muted);
+  --s2:var(--line);
+  --s3:var(--line);
   display:flex;
-  align-items:baseline;
-  justify-content:space-between;
-  gap:14px
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px 12px;
+  margin-bottom:12px
+}
+.issue-rank[data-priority='중간'] {
+  --level:var(--ink);
+  --s2:var(--level)
+}
+.issue-rank[data-priority='높음'] {
+  --level:var(--danger);
+  --s2:var(--level);
+  --s3:var(--level)
 }
 .issue-rank .issue-number {
-  font-size:24px;
+  position:relative;
+  display:grid;
+  place-items:center;
+  width:52px;
+  height:52px;
+  font-size:19px;
   font-weight:750;
-  letter-spacing:-.02em
+  color:var(--level)
+}
+/* The ring around the number has three parts; high fills all three, medium two, low one. */
+.issue-rank .issue-number::before {
+  content:'';
+  position:absolute;
+  inset:0;
+  border-radius:50%;
+  background:conic-gradient(transparent 0 5deg,var(--level) 5deg 115deg,transparent 115deg 125deg,var(--s2) 125deg 235deg,transparent 235deg 245deg,var(--s3) 245deg 355deg,transparent 355deg);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 5.5px),#000 calc(100% - 5px));
+  mask:radial-gradient(farthest-side,transparent calc(100% - 5.5px),#000 calc(100% - 5px))
+}
+.issue-rank small {
+  font-size:16px;
+  color:var(--level)
+}
+.issue-rank .tag {
+  margin-left:auto
 }
 .issue-number {
   font-size:15px;
-  font-weight:600
-}
-.issue-rank[data-priority='높음'] small {
-  color:var(--danger);
   font-weight:600
 }
 .issue-card h3 {
@@ -1359,10 +1390,6 @@ body:has(.chat-room) .review-layout,body:has(.chat-room) .review-layout>div {
 .proposal-card {
   padding:40px;
   scroll-margin-top:84px
-}
-.proposal-card>.proposal-body>.tag {
-  display:inline-block;
-  margin-top:8px
 }
 .proposal-card h2 {
   margin:8px 0;

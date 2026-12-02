@@ -1345,3 +1345,15 @@ msgstr "Fold"
 
 msgid "펼치기"
 msgstr "Unfold"
+
+msgid "챙겨도 막기 어려워요"
+msgstr "Hard to prevent even if you prepare"
+
+msgid "챙기면 막을 수 있어요"
+msgstr "You can prevent it by preparing"
+
+msgid "불편하거나 불확실해요"
+msgstr "An inconvenience or uncertain"
+
+msgid "주로 다른 역할이 잃어요"
+msgstr "Mostly another role loses"

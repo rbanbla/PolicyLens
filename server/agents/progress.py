@@ -9,6 +9,19 @@ from .tools.documents import clean
 LABELS = {'independent': gettext_noop('입장 살펴보기'), 'issues': gettext_noop('쟁점 정리'), 'debate': gettext_noop('쟁점 토론'), 'issue_close': gettext_noop('쟁점 마무리'), 'close': gettext_noop('토론 마무리'), 'final': gettext_noop('주의 조항 정리')}
 
 
+PRIORITY_NOTES = {'높음': gettext_noop('챙겨도 막기 어려워요'), '중간': gettext_noop('챙기면 막을 수 있어요'), '낮음': gettext_noop('불편하거나 불확실해요')}
+PRIORITY_RULE = '막을 수 있는지를 본다'  # In the issues and final prompts since 2026-12-03.
+
+
+def priority_note(run, stage, item):
+    # What the level means. A run keeps the prompts it started with, so one graded by the older rule gets no note.
+    if PRIORITY_RULE not in run.prompts.get(stage, ''):
+        return ''
+    if stage == 'issues' and run.selected_role in item.get('low_relevance', []):
+        return _('주로 다른 역할이 잃어요')  # The issues step lowers a clause only another role loses by, so its level says nothing about preventing it.
+    return _(PRIORITY_NOTES[item['priority']])
+
+
 def step_label(run, stage, role):
     label = _(LABELS[stage])
     if role is not None:
@@ -50,6 +63,7 @@ def issue_cards(run, steps):
     result = {**result, 'document': marked_pages(run.pages, result.get('items', []))}
     roles = run.analysis.get('roles', [])
     for item in result.get('items', []):
+        item['priority_note'] = priority_note(run, 'issues', item)
         for position in item.get('positions', []):
             position.update(name=roles[position['role']]['name'], is_self=position['role'] == run.selected_role,
                             is_low=position['role'] in item.get('low_relevance', []))
@@ -140,7 +154,9 @@ def display_steps(run):
         previous = issue or previous
         for item in step['result']['items']:
             item['references'] = [reference(run, steps, target) for target in item.get('target_ids', [])]
-            if stage == 'final':  # Page 5 shows the statements a caution clause came from and how those issues closed.
+            if stage == 'final':
+                item['priority_note'] = priority_note(run, 'final', item)
+                # Page 5 shows the statements a caution clause came from and how those issues closed.
                 cited = {ref['issue_id'] for ref in item['references'] if ref.get('issue_id')}
                 item['closings'] = [{**issues[key], 'closing': text} for key, text in issue_closings(steps).items() if key in cited and key in issues]
             item['sources'] = resolved(item, known)

@@ -6,7 +6,8 @@
 {% for item in issues.items %}<article class="issue-card" id="{{ item.id }}">
 <div class="issue-rank" data-priority="{{ item.priority }}">
 <span class="issue-number">{{ forloop.counter|stringformat:'02d' }}</span>
-<small>{% trans item.signal %} · {% trans '중요도' %} {% trans item.priority %}</small>
+<small><strong>{% trans '중요도' %} {% trans item.priority %}</strong>{% if item.priority_note %} · {{ item.priority_note }}{% endif %}</small>
+<span class="tag">{% trans item.signal %}</span>
 </div>
 <div class="issue-body">
 <h3>{{ item.issue }}</h3>

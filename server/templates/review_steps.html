@@ -19,10 +19,10 @@
 {% if step.stage == 'final' %}
 <div class="issue-rank" data-priority="{{ item.priority }}">
 <span class="issue-number">{{ forloop.counter|stringformat:'02d' }}</span>
-<small>{% trans '중요도' %} {% trans item.priority %}</small>
+<small><strong>{% trans '중요도' %} {% trans item.priority %}</strong>{% if item.priority_note %} · {{ item.priority_note }}{% endif %}</small>
+<span class="tag">{% trans item.signal %}</span>
 </div>
 <div class="proposal-body">
-<span class="tag">{% trans item.signal %}</span>
 <h2>{{ item.issue }}</h2>
 <p class="proposal-reason">{{ item.reason }}</p>
 <div class="before-after loss-clause">
