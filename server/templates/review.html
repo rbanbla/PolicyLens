@@ -34,7 +34,10 @@
 </div>
 </section>
 {% elif phase == 'review' %}<section class="chat-room">
-<aside class="stage" id="current-issue" aria-label="{% trans '지금 토론 중인 쟁점' %}">{% include 'current_issue.html' %}</aside>
+<aside class="stage" aria-label="{% trans '지금 토론 중인 쟁점' %}">
+<button type="button" class="stage-toggle" data-fold="{% trans '접기' %}" data-unfold="{% trans '펼치기' %}" aria-expanded="true" aria-controls="current-issue">{% trans '접기' %}</button>
+<div id="current-issue">{% include 'current_issue.html' %}</div>
+</aside>
 <div class="chat-main">
 <div class="chat-top">
 <button type="button" class="dock-notes" id="notes-open" data-dialog="new-issues-dialog" {% if not new_issues and not notes %}hidden{% endif %}>{% trans '사회자 메모' %} <b id="notes-count">{% with added=new_issues|length noted=notes|length %}{{ added|add:noted }}{% endwith %}</b></button>

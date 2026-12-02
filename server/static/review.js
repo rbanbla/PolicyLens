@@ -21,6 +21,13 @@
     if (paper) paper.scrollTop += mark.getBoundingClientRect().top - paper.getBoundingClientRect().top - 60;
   }
   showFirstMark();
+  // On narrow screens the stage folds to the issue's name; the button sits outside the part each step redraws, so it stays folded.
+  const fold = document.querySelector('.stage-toggle');
+  fold?.addEventListener('click', () => {
+    const folded = fold.parentElement.classList.toggle('is-folded');
+    fold.setAttribute('aria-expanded', String(!folded));
+    fold.textContent = folded ? fold.dataset.unfold : fold.dataset.fold;
+  });
   window.addEventListener('hashchange', revealReference);
   // A second click on the same link fires no hashchange, yet its popup may have been closed since.
   document.addEventListener('click', event => {

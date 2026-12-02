@@ -361,6 +361,9 @@ blockquote small {
   display:block;
   margin-bottom:14px
 }
+.paper p+small {
+  margin-top:28px
+}
 .paper mark[data-number]::before {
   content:attr(data-number);
   display:inline-grid;
@@ -586,6 +589,7 @@ blockquote small {
   font-size:17px
 }
 .source-open {
+  display:none;  /* The document is open beside the summary; narrow screens have only the button. */
   margin-top:16px;
   padding:9px 16px;
   font-size:15px
@@ -918,7 +922,7 @@ body:has(.chat-room) .review-layout,body:has(.chat-room) .review-layout>div {
   border-radius:var(--radius) 0 0 0;
   scrollbar-width:thin
 }
-.stage:not(:has(*)) {
+.stage:not(:has(#current-issue>*)),.stage-toggle {
   display:none
 }
 .stage .eyebrow {
@@ -1668,7 +1672,10 @@ body:has(.chat-room) .review-layout,body:has(.chat-room) .review-layout>div {
     gap:24px
   }
   .summary-layout>.paper {
-    display:none  /* The button opens the whole document instead. */
+    display:none  /* The button opens the document instead. */
+  }
+  .source-open {
+    display:inline-flex
   }
   .bout-layout>.paper {
     position:static;
@@ -1692,6 +1699,31 @@ body:has(.chat-room) .review-layout,body:has(.chat-room) .review-layout>div {
   }
   .stage .eyebrow,.stage-question {
     display:none
+  }
+  .stage-toggle {
+    display:block;
+    float:right;
+    min-height:44px;
+    margin:-8px -8px 0 10px;
+    padding:0 12px;
+    background:none;
+    color:#fff;
+    font-size:15px;
+    text-decoration:underline;
+    text-underline-offset:3px
+  }
+  .stage-toggle:focus-visible {
+    outline-color:var(--mark)
+  }
+  .stage.is-folded :is(.board,.stage-clause,.members) {
+    display:none
+  }
+  .stage.is-folded:not(:has(.stage-title)) .eyebrow {
+    display:block  /* A finished debate has no current issue to name. */
+  }
+  .stage.is-folded .stage-title {
+    margin:0;
+    font-size:16px
   }
   .board {
     margin-bottom:8px

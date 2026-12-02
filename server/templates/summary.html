@@ -4,8 +4,8 @@
 <p class="lead">{% trans '문서가 말하는 것과 내게 중요한 것을 함께 살펴봐요.' %}</p>
 </div>
 <div class="summary-layout">
-<aside class="paper" aria-label="{% trans '문서 원문' %}" tabindex="0"><small>{% blocktranslate with page=1 %}{{ page }}쪽{% endblocktranslate %}</small>
-<p class="original-text">{{ run.pages.0 }}</p></aside>
+<aside class="paper" aria-label="{% trans '문서 원문' %}" tabindex="0">{% for page in run.pages %}<small>{% blocktranslate with page=forloop.counter %}{{ page }}쪽{% endblocktranslate %}</small>
+<p class="original-text">{{ page }}</p>{% endfor %}</aside>
 <div>
 <section class="brief-card">
 <div class="section-heading">

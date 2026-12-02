@@ -1339,3 +1339,9 @@ msgid "발언 %(counter)s번"
 msgid_plural "발언 %(counter)s번"
 msgstr[0] "Spoke %(counter)s time"
 msgstr[1] "Spoke %(counter)s times"
+
+msgid "접기"
+msgstr "Fold"
+
+msgid "펼치기"
+msgstr "Unfold"

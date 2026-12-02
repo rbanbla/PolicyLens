@@ -1067,6 +1067,14 @@ class ReviewFlowTests(TestCase):
         self.assertContains(page, '<section class="trail"', count=2)
         self.assertContains(page, '<a href="?page=review#s2-i1">연결된 입장 · 임차인 ↗</a>\n<p>기준 공개 요청</p>', count=2)  # The statement behind the clause, in its own words.
 
+    def test_summary_shows_every_page_of_the_document(self):
+        run = self.create_run()
+        run.pages = [TEXT, '둘째 쪽 본문']
+        run.save()
+        pane = self.client.get(f'/reviews/{run.pk}/?page=summary').content.decode().split('<aside class="paper"')[1].split('</aside>')[0]
+        self.assertIn(TEXT, pane)
+        self.assertIn('둘째 쪽 본문', pane)
+
     def test_caution_shows_how_its_issue_closed(self):
         run = self.completed_run()
         close = next(step for step in run.steps if step['stage'] == 'issue_close')
@@ -1094,6 +1102,8 @@ class ReviewFlowTests(TestCase):
         self.assertEqual(stage.count('발언 1번 · 반박'), 2)
         self.assertEqual(stage.count('아직 말하지 않았어요'), 1)
         self.assertIn('임차인은 월세를 지원받는다.', stage)
+        self.assertNotIn('stage-toggle', stage)  # Outside the part each step redraws, so a folded stage stays folded.
+        self.assertContains(self.client.get(f'/reviews/{run.pk}/?page=review'), 'class="stage-toggle"', count=1)
         self.run_to_end(run, two_issues)
         ended = self.client.get(f'/reviews/{run.pk}/status/', HTTP_ACCEPT='application/json').json()['current_issue_html']
         self.assertEqual(re.findall(r'<li class="is-(\w+)"', ended), ['done', 'done'])
