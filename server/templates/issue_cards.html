@@ -1,21 +1,26 @@
 {% load i18n %}{% for item in issues.items %}<article class="issue-card" id="{{ item.id }}">
-<div class="section-heading">
-<span class="issue-number">{{ forloop.counter|stringformat:'02d' }}</span>
-<span class="tag" data-priority="{{ item.priority }}">{% trans item.priority %}</span>
-</div>
+<div class="card-head">
+<span class="card-number" data-priority="{{ item.priority }}">{{ forloop.counter|stringformat:'02d' }}</span>
+<div class="card-title">
+<div class="chips">{% include 'tip.html' with kind='priority' value=item.priority key=item.id %}{% include 'tip.html' with kind='signal' value=item.signal key=item.id %}</div>
 <h3>{{ item.issue }}</h3>
-<p>{{ item.reason }}</p>
-{% if item.positions %}<ul class="issue-positions">{% for position in item.positions %}<li class="role-{{ position.role }}{% if position.is_low %} is-low{% endif %}">
-<span class="avatar">{{ position.name|first }}</span>
-<p><strong>{{ position.name }}</strong>{% if position.is_self %}<span class="self-tag">{% trans '내 입장' %}</span>{% endif %}{% if position.is_low %}<span class="low-tag">{% trans '관련 낮음' %}</span>{% endif %} {{ position.stance }}</p>
-</li>{% endfor %}</ul>{% endif %}
+<p class="card-reason">{{ item.reason }}</p>
+</div>
+</div>
+{% if item.positions %}<ul class="issue-positions seats">{% for position in item.positions %}<li class="seat role-{{ position.role }}{% if position.is_self %} is-mine{% endif %}{% if position.is_low %} is-low{% endif %}">
+<p class="who"><span class="ava"><img src="{{ position.avatar }}" alt=""></span><strong>{{ position.name }}</strong>{% if position.is_self %}<span class="self-tag">{% trans '내 입장' %}</span>{% endif %}{% if position.is_low %}<span class="low-tag">{% trans '관련 낮음' %}</span>{% endif %}</p>
+<p class="say">{{ position.stance }}</p>
+</li>{% endfor %}</ul>
+<div class="deckbar" aria-hidden="true"><i></i><span>{% trans '옆으로 넘겨 역할 보기' %}</span></div>{% endif %}
 <div class="issue-direction">
+{% if item.positions %}<span class="duel" aria-hidden="true">{% for position in item.positions %}{% if not position.is_low %}<span class="duelist"><span class="ava"><img src="{{ position.avatar }}" alt=""></span></span>{% endif %}{% endfor %}</span>{% endif %}
+<div>
 <span>{% trans '입장 차이' %}</span>
 <p>{{ item.contested }}</p>
 </div>
+</div>
 <details class="source">
-<summary>{% trans '쟁점 유형과 근거' %}</summary>
-<p>{% trans item.signal %}</p>
+<summary>{% trans '근거 보기' %}</summary>
 <blockquote>{{ item.citation.quote }}<small>{% blocktranslate with page=item.citation.page %}{{ page }}쪽{% endblocktranslate %}</small>
 </blockquote>
 <p>{{ item.question }}</p>
@@ -25,5 +30,5 @@
 <p>{% trans '대화가 모이면 쟁점이 정리돼요.' %}</p>
 <small>{% trans '내 입장과 다른 입장이 만나는 부분을 살펴볼게요.' %}</small>
 </div>{% endfor %}
-{% if issues.excluded %}<details class="source">
-<summary>{% trans '쟁점에서 제외한 내용' %}</summary>{% for note in issues.excluded %}<p>{{ note }}</p>{% endfor %}</details>{% endif %}
+{% if issues.excluded %}<details class="source excluded">
+<summary>{% trans '쟁점에서 제외한 내용' %} <small>{{ issues.excluded|length }}</small></summary>{% for note in issues.excluded %}<p>{{ note }}</p>{% endfor %}</details>{% endif %}

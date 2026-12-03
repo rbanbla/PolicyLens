@@ -9,17 +9,23 @@
 <link rel="stylesheet" href="{% static 'app.css' %}">
 </head>
 <body>
-<header class="topbar">
+<header class="band">
+<svg class="circuit" viewBox="0 0 1440 420" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+<path class="trace" d="M1440 120 H1260 V210 H1120"></path>
+<path class="trace" d="M1440 330 H1320 V270 H1210"></path>
+<path class="pulse" pathLength="1000" d="M1440 120 H1260 V210 H1120"></path>
+<path class="pulse is-mint" pathLength="1000" d="M1440 330 H1320 V270 H1210"></path>
+<circle class="node" cx="1120" cy="210" r="5"></circle>
+<circle class="node" cx="1210" cy="270" r="5"></circle>
+</svg>
+<div class="topbar">
 <a href="{% url 'home' %}" class="brand">
 <span class="brand-icon" aria-hidden="true">p<span>l</span>
-</span>PolicyLens<span class="brand-caption">{% trans '내 입장에서 읽는 정책' %}</span>
-</a>
-<div class="topbar-end">
-<span class="header-note">
-<i>
-</i> <span>{% trans '서로 다른 입장, 더 선명한 정책' %}</span></span>
+</span>PolicyLens</a>
+{% include 'journey.html' %}
 {% block lang_switch %}{% endblock %}
 </div>
+{% block hero %}{% endblock %}
 </header>
 <main class="workspace">{% block content %}{% endblock %}</main>
 <script src="{% static 'interface.js' %}" defer>

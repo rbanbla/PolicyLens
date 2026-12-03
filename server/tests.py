@@ -1029,9 +1029,9 @@ class ReviewFlowTests(TestCase):
 
     def test_five_pages_show_their_own_steps(self):
         run = self.completed_run(selected='1')
-        self.assertContains(self.client.get(f'/reviews/{run.pk}/?page=summary'), '먼저, 핵심부터.')
+        self.assertContains(self.client.get(f'/reviews/{run.pk}/?page=summary'), '역할 선택')
         discussion = self.client.get(f'/reviews/{run.pk}/?page=discussion')
-        self.assertContains(discussion, '문서에서 찾은 쟁점')
+        self.assertContains(discussion, '<h1>쟁점 1개</h1>')
         self.assertContains(discussion, '입장 차이 내용')
         self.assertContains(discussion, '시행일은 자명해 제외했다.')
         self.assertContains(discussion, 'class="issue-card" id="s1-i1"')
@@ -1051,7 +1051,39 @@ class ReviewFlowTests(TestCase):
         self.assertNotContains(proposal, '이렇게 바꿔보세요')
         self.assertNotContains(proposal, 'id="s2-i1"')
 
-    def test_cautions_sort_by_priority_and_only_high_opens(self):
+    def test_roles_get_faces_that_suit_their_kind(self):
+        from .avatars import POOLS, kind_of
+        hint = {'age_min': 19, 'age_max': 39, 'keywords': ['월세']}
+        for name, kind in {'고용노동부': 'official', '지자체': 'official', 'Local government': 'official', '청년 구직자': 'youth', '임차인': 'citizen'}.items():
+            self.assertEqual(kind_of({'name': name, 'persona_hint': hint}), kind, name)
+        self.assertEqual(kind_of({'name': '담당자', 'persona_hint': {'keywords': ['공무원']}}), 'official')
+        self.assertEqual(kind_of({'name': '세입자', 'persona_hint': {'age_max': 29, 'keywords': []}}), 'youth')
+        self.assertEqual(kind_of({'name': '세입자', 'persona': {'age_group': '20대 후반', 'occupation': '카페 직원'}}), 'youth')
+        self.assertEqual(kind_of({'name': '세입자', 'persona': {'age_group': '40대', 'occupation': '카페 직원'}}), 'citizen')
+        self.assertEqual(kind_of({'name': '담당자', 'persona': {'age_group': '20대 후반', 'occupation': '구청 공무원'}}), 'official')
+        self.assertTrue(all(POOLS.values()))  # Every kind has faces to pick from.
+
+    def test_a_run_keeps_its_faces_on_every_page(self):
+        from .avatars import cast_for
+        run = self.completed_run()
+        faces = cast_for(run)
+        self.assertEqual(faces, cast_for(run))
+        self.assertEqual(len(set(faces)), 3)  # Two roles of the same kind still get different faces.
+        for url in faces:
+            self.assertTrue((settings.BASE_DIR / 'server' / 'static' / url.removeprefix('/static/')).exists(), url)
+        for page in ('summary', 'discussion', 'proposal'):
+            shown = set(re.findall(r'/static/avatars/[\w/.-]+\.svg', self.client.get(f'/reviews/{run.pk}/?page={page}').content.decode()))
+            self.assertTrue(shown and shown <= set(faces), page)
+
+    def test_caution_chip_explains_what_to_watch(self):
+        run = self.completed_run()
+        item = run.steps[-1]['result']['items'][0]
+        page = self.client.get(f'/reviews/{run.pk}/?page=proposal')
+        self.assertContains(page, f'aria-describedby="tip-{item["id"]}-priority"')
+        self.assertContains(page, '영향이 크고, 한번 정해지면 되돌리기 어려워요.')
+        self.assertContains(page, f'<em>이 조항에서 주의할 점</em>{item["impact"]}')
+
+    def test_cautions_sort_by_priority_and_carry_it_on_the_card(self):
         run = self.create_run()
         self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
         self.run_steps(run, 6)
@@ -1062,12 +1094,13 @@ class ReviewFlowTests(TestCase):
         run.refresh_from_db()
         self.assertEqual([item['issue'] for item in run.steps[-1]['result']['items']], ['높은 조항', '낮은 조항'])
         page = self.client.get(f'/reviews/{run.pk}/?page=proposal')
-        self.assertContains(page, '<details class="source" open>', count=1)
+        # The card's border and number take their colour from this attribute.
+        self.assertEqual(re.findall(r'data-phase="proposal" data-priority="(\S+)"', page.content.decode()), ['높음', '낮음'])
 
     def test_page_three_and_four_keep_their_layout(self):
         run = self.completed_run()
-        markers = {'discussion': ('class="document-sidebar glass"', 'id="issue-cards"', 'class="run-controls"'),
-                   'review': ('class="document-sidebar glass"', 'class="chat-room glass"', 'class="chat-header"', 'id="current-issue"', 'class="run-controls"')}
+        markers = {'discussion': ('class="me-chip"', 'id="issue-cards"', 'class="run-controls"'),
+                   'review': ('class="me-chip"', 'class="chat-room glass"', 'class="chat-header"', 'id="current-issue"', 'class="run-controls"')}
         for page, expected in markers.items():
             html = self.client.get(f'/reviews/{run.pk}/?page={page}')
             for marker in expected:
@@ -1232,7 +1265,7 @@ class ReviewFlowTests(TestCase):
         final = model.call_args_list[-1].args[0]
         self.assertEqual(final['text']['format']['schema']['properties']['items']['items']['properties']['other_role']['enum'], ['임차인', '지자체'])
         page = self.client.get(f'/reviews/{run.pk}/?page=proposal')
-        self.assertContains(page, '갈리는 표현</span> “월세를 지원받는다”')
+        self.assertContains(page, '갈리는 표현</span> <strong>“월세를 지원받는다”</strong>')
         self.assertContains(page, '내 해석')
         self.assertContains(page, '지자체의 해석')
         self.assertContains(page, '지자체는 재량으로 대상을 정할 수 있다고 읽는다')
@@ -2100,7 +2133,7 @@ class LanguageTests(TestCase):
         run = self.english_run()
         self.assertEqual(run.language, 'en')
         self.client.get('/?lang=ko')
-        self.assertContains(self.client.get(f'/reviews/{run.pk}/?page=summary'), 'Start with the essentials.')
+        self.assertContains(self.client.get(f'/reviews/{run.pk}/?page=summary'), 'Choose a role')
         self.assertEqual(self.create_run().language, 'ko')
 
     def test_english_run_adds_the_english_instructions_last(self):
@@ -2213,19 +2246,18 @@ class LatestPolicyTests(TestCase):
         self.assertContains(page, 'data-latest data-url="/latest/"')
         self.assertContains(page, '<form id="latest-start" method="post" hidden')
 
-    def test_latest_shows_sliding_cards_from_a_cached_list(self):
+    def test_latest_lists_five_cards_from_a_cached_list(self):
         with patch('server.views.newest_youth_policies', return_value=self.POLICIES) as fetch:
             page = self.client.get('/latest/')
             self.client.get('/latest/')
-        self.assertEqual(fetch.call_count, 1)
-        self.assertContains(page, '살펴볼 문서가 없으신가요?')
-        self.assertContains(page, 'data-latest-slider')
+        fetch.assert_called_once_with(k=5)
+        self.assertContains(page, 'data-latest-list')
         self.assertContains(page, '<span class="policy-meta"><span class="policy-category" style="--hue:10">국토교통부</span><small>2026.11.06</small></span>')
-        self.assertContains(page, '<strong>청년 월세 지원 확대</strong>')
+        self.assertContains(page, '<strong>청년 월세 지원 확대</strong>', count=2)  # On the card and on its opened text.
         # Picking a card only opens its full text; starting needs the confirm button.
+        self.assertContains(page, 'data-open aria-expanded="false"', count=2)
         self.assertContains(page, '<div class="policy-text">다른 본문</div>')
         self.assertContains(page, '<button class="primary" form="latest-start" name="policy" value="2">')
-        self.assertContains(page, 'data-dot', count=2)
 
     def test_picked_policy_becomes_the_reviewed_document(self):
         with patch('server.views.newest_youth_policies', return_value=self.POLICIES), \

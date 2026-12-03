@@ -1,42 +1,41 @@
 {% extends 'base.html' %}{% load static i18n %}
-{% block content %}
-{% include 'journey.html' %}
-{% if form_error %}<p class="error" role="alert">{{ form_error }}</p>{% endif %}
-{% if not run.analysis %}<section class="glass recovery">
-<span class="eyebrow">DOCUMENT ANALYSIS</span>
+{% block hero %}{% if not run.analysis %}<section class="hero">
+<div class="hero-text">
+<span class="kicker">STEP 02 · {% trans '핵심 요약' %}</span>
 <h1>{% trans '문서를 다시 살펴볼게요.' %}</h1>
+</div>
+</section>
+{% elif phase == 'summary' %}<section class="hero hero-summary">
+<div class="hero-text">
+<span class="kicker">STEP 02 · {% trans '핵심 요약' %}</span>
+<p class="hero-chips"><span>{{ run.analysis.document_type }}</span><span>{% blocktranslate count counter=run.pages|length %}{{ counter }}쪽{% plural %}{{ counter }}쪽{% endblocktranslate %}</span></p>
+<h1>{{ run.title }}</h1>
+<p class="lead">{{ run.analysis.summary }}</p>
+<details class="source original">
+<summary>{% trans '문서 원문 보기' %} ↗</summary>{% for page in run.pages %}<h4>{% blocktranslate with number=forloop.counter %}{{ number }}쪽{% endblocktranslate %}</h4>
+<p class="original-text">{{ page }}</p>{% endfor %}</details>
+</div>
+</section>
+{% include 'skyline.html' %}
+{% else %}<section class="hero hero-row">
+<div class="hero-text">
+<span class="kicker{% if phase == 'proposal' %} is-risk{% endif %}">STEP 0{{ step_number }} · {% if phase == 'discussion' %}{% trans '쟁점 찾기' %}{% elif phase == 'review' %}{% trans '쟁점 토론' %}{% else %}{% trans '주의 조항' %}{% endif %}</span>
+<h1>{% if phase == 'discussion' %}{% if issues.items %}{% blocktranslate count counter=issues.items|length %}쟁점 {{ counter }}개{% plural %}쟁점 {{ counter }}개{% endblocktranslate %}{% else %}{% trans '쟁점 찾기' %}{% endif %}{% elif phase == 'review' %}{% trans '쟁점 토론' %}{% elif final.items %}{% blocktranslate count counter=final.items|length %}주의할 조항 {{ counter }}개{% plural %}주의할 조항 {{ counter }}개{% endblocktranslate %}{% else %}{% trans '주의 조항' %}{% endif %}</h1>
+<p class="lead">{% if phase == 'discussion' %}{% trans '역할마다 해석이 갈리는 조항입니다.' %}{% elif phase == 'review' %}{% trans '각 역할이 앞사람의 발언에 답하며 쟁점을 좁힙니다.' %}{% elif final.summary %}{{ final.summary }}{% else %}{% trans '토론을 바탕으로 내 역할에 불리할 수 있는 조항을 정리합니다.' %}{% endif %}</p>
+</div>
+<div class="me-chip"><span class="ava"><img src="{{ my_avatar }}" alt=""></span><span><small>{% trans '내 역할' %}</small><strong>{{ selected }}</strong></span></div>
+</section>
+{% endif %}{% endblock %}
+{% block content %}
+{% if form_error %}<p class="error" role="alert">{{ form_error }}</p>{% endif %}
+{% if not run.analysis %}<section class="panel recovery">
 <p class="error" role="alert">{{ run.error }}</p>
 <form method="post" action="{% url 'retry_analysis' run.pk %}">{% csrf_token %}<button class="primary">{% trans '문서 분석 재시도' %}</button>
 </form>
 </section>
 {% elif phase == 'summary' %}{% include 'summary.html' %}
 {% else %}
-<div class="page-intro compact">
-<span class="eyebrow">{% if phase == 'discussion' %}MANY PERSPECTIVES{% elif phase == 'review' %}THE DEBATE{% else %}WATCH THESE CLAUSES{% endif %}</span>
-<h1>{% if phase == 'discussion' %}{% trans '같은 문서, 서로 다른 입장.' %}{% elif phase == 'review' %}{% trans '이 쟁점, 입장마다 어떻게 다를까요?' %}{% else %}{% trans '내가 주의할 조항.' %}{% endif %}</h1>
-<p class="lead">{% if phase == 'discussion' %}{% trans '쟁점마다 역할별 입장을 한 줄로 비교해 보세요.' %}{% elif phase == 'review' %}{% trans '쟁점마다 서로의 주장에 답하며 차이를 드러내요.' %}{% else %}{% trans '무엇을 조심하고 무엇을 확인할지 정리했어요.' %}{% endif %}</p>
-</div>
-<div class="review-layout">
-<aside class="document-sidebar glass">
-<span class="eyebrow">{% trans '지금 살펴보는 문서' %}</span>
-<span class="mini-doc">≡</span>
-<h3>{{ run.title }}</h3>
-<span class="subtle">{{ run.analysis.document_type }} · {% blocktranslate count counter=run.pages|length %}{{ counter }}쪽{% plural %}{{ counter }}쪽{% endblocktranslate %}</span>
-<a class="text-link" href="?page=summary">{% trans '핵심 요약 보기' %} ↗</a>
-<hr>
-<span class="eyebrow">{% trans '대화에 참여하는 입장' %}</span>{% for role in run.analysis.roles %}<div class="participant">
-<span class="avatar role-{{ forloop.counter0 }}">{{ role.name|first }}</span>
-<span>{{ role.name }}</span>{% if run.selected_role == forloop.counter0 %}<span class="self-tag">{% trans '나' %}</span>{% endif %}</div>{% endfor %}<p class="sidebar-note">{% blocktranslate trimmed %}AI가 각 역할의 관점을 검토합니다.<br>원문 근거도 함께 확인해 주세요.{% endblocktranslate %}</p>
-</aside>
-<div>
 {% if phase == 'discussion' %}<section class="issues-section discussion-issues">
-<div class="section-heading">
-<div>
-<span class="eyebrow">WHAT MATTERS TO YOU</span>
-<h2>{% trans '문서에서 찾은 쟁점' %}</h2>
-</div>
-<span class="subtle">{% trans '토론할 쟁점' %}</span>
-</div>
 <div id="issue-cards" class="issue-grid">{% include 'issue_cards.html' %}</div>
 <div id="typing-message" class="final-wait" hidden>
 <span class="typing-dots">
@@ -85,10 +84,11 @@
 </div>
 <div class="skip-bar" id="skip-bar">{% include 'skip_bar.html' %}</div>
 </section>
-{% else %}<div class="final-heading">
-<span class="tag self-tag">{% blocktranslate %}{{ selected }}의 입장{% endblocktranslate %}</span>
-<h2>{% trans '주의 조항' %}</h2>
-</div>
+{% else %}{% if final.items %}<nav class="clause-index" aria-label="{% trans '주의 조항 목록' %}">{% for item in final.items %}<a href="#{{ item.id }}">
+<span class="card-number" data-priority="{{ item.priority }}">{{ forloop.counter|stringformat:'02d' }}</span>
+<span><span class="chips">{% trans item.priority as priority %}<span class="tag" data-priority="{{ item.priority }}">{% blocktranslate with label=priority %}주의 {{ label }}{% endblocktranslate %}</span><span class="tag">{% trans item.signal %}</span></span>
+<strong>{{ item.issue }}</strong></span>
+</a>{% endfor %}</nav>{% endif %}
 <div id="review-steps" class="proposal-list">{% include 'review_steps.html' %}</div>
 <div id="typing-message" class="final-wait" hidden>
 <span class="typing-dots">
@@ -113,29 +113,24 @@
 </noscript>
 </div>
 {% if phase == 'review' %}<section class="issues-section" id="new-issues-section" {% if not new_issues and not notes %}hidden{% endif %}>
-<div class="section-heading">
-<div>
-<span class="eyebrow">FROM THE MODERATOR</span>
+<div class="section-title">
 <h2>{% trans '사회자의 쟁점 메모' %}</h2>
-</div>
-<span class="subtle">{% trans '토론에서 새로 부딪힌 조항이에요. 고른 메모는 원래 쟁점 뒤에 이어서 토론해요.' %}</span>
+<p>{% trans '토론에서 새로 부딪힌 조항이에요. 고른 메모는 원래 쟁점 뒤에 이어서 토론해요.' %}</p>
 </div>
 <div id="new-issues" class="issue-grid">{% include 'new_issues.html' %}</div>
 </section>{% endif %}
-<div class="page-action" id="phase-next" {% if not phase_done %}hidden{% endif %}>{% if phase == 'discussion' %}<span class="subtle">{% trans '쟁점마다 서로의 입장을 맞대어 봐요.' %}</span>
+<div class="page-action" id="phase-next" {% if not phase_done %}hidden{% endif %}>{% if phase == 'discussion' %}<span class="subtle">{% trans '쟁점 01부터 차례로 토론합니다.' %}</span>
 <a class="primary" href="?page=review&start=1">{% trans '쟁점 토론 보기' %} <span>→</span>
-</a>{% elif phase == 'review' %}<span class="subtle">{% trans '토론 내용을 내 입장에서 정리해요.' %}</span>
+</a>{% elif phase == 'review' %}<span class="subtle">{% trans '토론을 바탕으로 내 역할에 불리할 수 있는 조항을 정리합니다.' %}</span>
 <a class="primary" href="?page=proposal&start=1">{% trans '주의 조항 보기' %} <span>→</span>
 </a>{% else %}<span class="subtle">{% trans 'AI가 정리한 내용이고, 쪽 번호는 파일의 쪽 순서라 문서에 인쇄된 번호와 다를 수 있어요. 법률·세무 자문이 아니니 공식 기관에서 확인하세요.' %}</span>
 <a class="primary" href="{% url 'home' %}">{% trans '새 문서 살펴보기' %} <span>↗</span>
 </a>{% endif %}</div>
-{% if phase == 'proposal' and complete %}<div class="page-action">
+{% if phase == 'proposal' and complete %}<div class="page-action is-plain">
 <span class="subtle">{% trans '단일 프롬프트 답변과 비교해 평가할 수 있어요.' %}</span>
 <a class="secondary" href="{% url 'compare' run.pk %}">{% trans '두 결과 비교하기' %}</a>
 </div>{% endif %}
 {% if phase == 'proposal' and complete and evidence %}{% include 'evidence.html' %}{% endif %}
-</div>
-</div>
 {% endif %}
 {% if phase == 'discussion' and phase_ready and not phase_done %}{% include 'reading_screen.html' with kind='issues' shown=starting %}{% elif phase == 'proposal' and phase_ready and not phase_done %}{% include 'reading_screen.html' with kind='final' shown=starting %}{% endif %}
 <script src="{% static 'review.js' %}" defer>

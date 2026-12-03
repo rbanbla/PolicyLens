@@ -14,41 +14,42 @@
 </div>
 </div>{% endif %}{% endif %}
 {% for item in step.result.items %}
-<article class="{% if step.stage == 'final' %}proposal-card glass{% else %}chat-message{% if step.is_self %} is-self{% endif %}{% if step.role == None %} is-moderator{% endif %}{% endif %}" id="{{ item.id }}" aria-label="{{ step.label }}" data-phase="{{ step.phase }}">
+<article class="{% if step.stage == 'final' %}proposal-card{% else %}chat-message{% if step.is_self %} is-self{% endif %}{% if step.role == None %} is-moderator{% endif %}{% endif %}" id="{{ item.id }}" aria-label="{{ step.label }}" data-phase="{{ step.phase }}"{% if step.stage == 'final' %} data-priority="{{ item.priority }}"{% endif %}>
 {% if step.stage == 'final' %}
-<div class="section-heading">
-{% trans item.priority as priority %}{% trans item.signal as signal %}<span class="tag" data-priority="{{ item.priority }}">{% blocktranslate %}주의 {{ priority }} · {{ signal }}{% endblocktranslate %}</span>
-<span class="subtle">{% blocktranslate with number=forloop.counter|stringformat:'02d' %}주의 조항 {{ number }}{% endblocktranslate %}</span>
-</div>
+<div class="card-head">
+<span class="card-number" data-priority="{{ item.priority }}">{{ forloop.counter|stringformat:'02d' }}</span>
+<div class="card-title">
+<div class="chips">{% include 'tip.html' with kind='priority' value=item.priority key=item.id caution=True impact=item.impact %}{% include 'tip.html' with kind='signal' value=item.signal key=item.id %}</div>
 <h2>{{ item.issue }}</h2>
 <p class="proposal-reason">{{ item.reason }}</p>
-<div class="before-after">
-<div>
-<span class="eyebrow">{% if item.signal == '누락' %}{% trans '문서에 없는 내용 · 관련 조항' %}{% else %}{% trans '해당 조항' %}{% endif %}</span>
+</div>
+</div>
+<div class="fork{% if item.my_reading %} has-readings{% endif %}">
+<div class="clause-quote">
+<p class="quote-head"><span>{% if item.signal == '누락' %}{% trans '문서에 없는 내용 · 관련 조항' %}{% else %}{% trans '해당 조항' %}{% endif %}</span><small>{% blocktranslate with page=item.citation.page %}{{ page }}쪽{% endblocktranslate %}</small></p>
 <blockquote>{{ item.citation.quote }}</blockquote>
-<small>{% blocktranslate with page=item.citation.page %}{{ page }}쪽{% endblocktranslate %}</small>
 </div>
-<div class="after">
-<span class="eyebrow">{% trans '내게 미치는 영향' %}</span>
-<p>{{ item.impact }}</p>
-</div>
-</div>
-{% if item.phrase %}<p class="disputed-phrase"><span class="eyebrow">{% trans '갈리는 표현' %}</span> “{{ item.phrase }}”</p>{% endif %}
-{% if item.my_reading %}<div class="before-after readings">
-<div>
-<span class="eyebrow">{% trans '내 해석' %}</span>
+{% if item.phrase %}<p class="disputed-phrase"><span>{% trans '갈리는 표현' %}</span> <strong>“{{ item.phrase }}”</strong></p>{% endif %}
+{% if item.my_reading %}<div class="readings deck">
+<div class="read is-mine">
+<p class="who">{% if item.my_avatar %}<span class="ava"><img src="{{ item.my_avatar }}" alt=""></span>{% endif %}{% trans '내 해석' %}</p>
 <p>{{ item.my_reading }}</p>
 </div>
-<div>
-<span class="eyebrow">{% blocktranslate with name=item.other_role %}{{ name }}의 해석{% endblocktranslate %}</span>
+<div class="read">
+<p class="who">{% if item.other_avatar %}<span class="ava"><img src="{{ item.other_avatar }}" alt=""></span>{% endif %}{% blocktranslate with name=item.other_role %}{{ name }}의 해석{% endblocktranslate %}</p>
 <p>{{ item.other_reading }}</p>
 </div>
-</div>{% endif %}
-<details class="source"{% if item.priority == '높음' %} open{% endif %}>
-<summary>{% trans '내가 확인할 것' %}</summary>
-<p>{{ item.check }}</p>
-<p><strong>{% trans '담당 기관에 물어볼 질문' %}</strong> {{ item.question }}</p>
-</details>
+</div>
+<div class="deckbar" aria-hidden="true"><i></i><span>{% trans '옆으로 넘겨 비교' %}</span></div>{% endif %}
+<div class="impact">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9.5 17h-19z"></path><path d="M12 10v4M12 17.5v.5"></path></svg>
+<div><span>{% trans '내게 미치는 영향' %}</span><p>{{ item.impact }}</p></div>
+</div>
+</div>
+<div class="todo">
+<div class="box"><span>{% trans '내가 확인할 것' %}</span><p>{{ item.check }}</p></div>
+<div class="box is-ask"><span>{% trans '담당 기관에 물어볼 질문' %}</span><p>{{ item.question }}</p></div>
+</div>
 {% if item.sources %}<details class="source" open>
 <summary>{% trans '다른 자료에서 확인한 내용' %}</summary>
 {% for source in item.sources %}<p>{{ source.finding }}</p>

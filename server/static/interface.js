@@ -72,46 +72,40 @@ if (!document.querySelector('[data-reading]')?.hidden) showReading();  // Drawn 
     event.submitter.textContent = start.dataset.busy;
     showReading();
   });
-  // Loaded after the page, so a slow briefing API never holds up the upload form.
+  // Loaded after the page, so a slow briefing API never holds up the upload form; with no policies the panel stays hidden.
   fetch(box.dataset.url, {credentials: 'same-origin'})
     .then(response => response.ok ? response.text() : '')
     .then(html => {
       box.innerHTML = html;
-      const slider = box.querySelector('[data-latest-slider]');
-      if (slider) slide(slider);
+      const list = box.querySelector('[data-latest-list]');
+      if (!list) return;
+      box.closest('[data-latest-panel]').hidden = false;
+      choose(list);
     })
     .catch(() => {});
 
-  function slide(slider) {
-    const track = slider.querySelector('.latest-track');
-    const slides = [...slider.querySelectorAll('[data-slide]')];
-    const dots = [...slider.querySelectorAll('[data-dot]')];
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let index = 0;
-    function open(slide, show) {
-      slide.querySelector('[data-open]').setAttribute('aria-expanded', show);
-      slide.querySelector('.latest-detail').hidden = !show;
+  function choose(list) {
+    const cards = [...list.querySelectorAll('[data-open]')];
+    // Picking a card only shows its full text under the list; starting needs the confirm button there.
+    function show(card, open) {
+      card.setAttribute('aria-expanded', open);
+      document.getElementById(card.getAttribute('aria-controls')).hidden = !open;
     }
-    function go(next) {
-      slides.forEach(slide => open(slide, false));
-      index = (next + slides.length) % slides.length;
-      track.style.transform = `translateX(${-100 * index}%)`;
-      slides.forEach((slide, i) => {slide.inert = i !== index;});  // Off-screen cards stay out of the tab order.
-      dots.forEach((dot, i) => dot.setAttribute('aria-current', i === index));
-    }
-    slider.addEventListener('click', event => {
+    list.addEventListener('click', event => {
       const card = event.target.closest('[data-open]');
-      if (card) open(card.closest('[data-slide]'), card.getAttribute('aria-expanded') !== 'true');
-      if (event.target.closest('[data-close]')) open(event.target.closest('[data-slide]'), false);
-      const dot = event.target.closest('[data-dot]');
-      if (dot) go(dots.indexOf(dot));
+      if (card) {
+        const open = card.getAttribute('aria-expanded') !== 'true';
+        cards.forEach(other => show(other, false));
+        show(card, open);
+      }
+      const close = event.target.closest('[data-close]');
+      if (close) {
+        const detail = close.closest('.latest-detail');
+        const card = cards.find(other => other.getAttribute('aria-controls') === detail.id);
+        show(card, false);
+        card.focus();
+      }
     });
-    go(0);
-    if (still || slides.length < 2) return;
-    setInterval(() => {
-      // Pointing at it, moving through it by keyboard, or reading an opened card holds the slide where it is.
-      if (!slider.matches(':hover') && !slider.querySelector(':focus-visible, [aria-expanded="true"]')) go(index + 1);
-    }, 4000);
   }
 })();
 

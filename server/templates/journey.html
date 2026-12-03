@@ -1,34 +1,41 @@
 {% load i18n %}<nav class="journey" aria-label="{% trans '검토 과정' %}">
-<a href="{% url 'home' %}" {% if run %}data-leave="leave-review"{% else %}aria-current="page"{% endif %}>
-<b>1</b>
+<a href="{% url 'home' %}" {% if run %}class="is-done" data-leave="leave-review"{% else %}aria-current="page"{% endif %}>
+<b>01</b>
 <span>{% trans '문서 넣기' %}</span>
 </a>
+<i class="wire{% if step_number > 1 %} is-done{% endif %}"></i>
 {% if run %}
-<a href="{% url 'review' run.pk %}?page=summary" {% if phase == 'summary' %}aria-current="page"{% endif %}>
-<b>2</b>
+<a href="{% url 'review' run.pk %}?page=summary" {% if phase == 'summary' %}aria-current="page"{% elif step_number > 2 %}class="is-done"{% endif %}>
+<b>02</b>
 <span>{% trans '핵심 요약' %}</span>
 </a>
-<a href="{% url 'review' run.pk %}?page=discussion" {% if phase == 'discussion' %}aria-current="page"{% endif %}>
-<b>3</b>
+<i class="wire{% if step_number > 2 %} is-done{% endif %}"></i>
+<a href="{% url 'review' run.pk %}?page=discussion" {% if phase == 'discussion' %}aria-current="page"{% elif step_number > 3 %}class="is-done"{% endif %}>
+<b>03</b>
 <span>{% trans '쟁점 찾기' %}</span>
 </a>
-<a href="{% url 'review' run.pk %}?page=review" {% if phase == 'review' %}aria-current="page"{% endif %}>
-<b>4</b>
+<i class="wire{% if step_number > 3 %} is-done{% endif %}"></i>
+<a href="{% url 'review' run.pk %}?page=review" {% if phase == 'review' %}aria-current="page"{% elif step_number > 4 %}class="is-done"{% endif %}>
+<b>04</b>
 <span>{% trans '쟁점 토론' %}</span>
 </a>
-<a href="{% url 'review' run.pk %}?page=proposal" {% if phase == 'proposal' %}aria-current="page"{% endif %}>
-<b>5</b>
+<i class="wire{% if step_number > 4 %} is-done{% endif %}"></i>
+<a href="{% url 'review' run.pk %}?page=proposal" {% if phase == 'proposal' %}aria-current="page"{% elif step_number > 5 %}class="is-done"{% endif %}>
+<b>05</b>
 <span>{% trans '주의 조항' %}</span>
 </a>
 {% else %}
 <span>
-<b>2</b>{% trans '핵심 요약' %}</span>
+<b>02</b><span>{% trans '핵심 요약' %}</span></span>
+<i class="wire"></i>
 <span>
-<b>3</b>{% trans '쟁점 찾기' %}</span>
+<b>03</b><span>{% trans '쟁점 찾기' %}</span></span>
+<i class="wire"></i>
 <span>
-<b>4</b>{% trans '쟁점 토론' %}</span>
+<b>04</b><span>{% trans '쟁점 토론' %}</span></span>
+<i class="wire"></i>
 <span>
-<b>5</b>{% trans '주의 조항' %}</span>
+<b>05</b><span>{% trans '주의 조항' %}</span></span>
 {% endif %}
 </nav>
 {% if run %}<dialog class="leave-dialog" id="leave-review" aria-labelledby="leave-title">

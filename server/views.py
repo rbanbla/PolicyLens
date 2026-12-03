@@ -9,6 +9,7 @@ from django.utils.translation import gettext as _, gettext_noop
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST, require_GET
 from .models import ReviewRun
+from .avatars import cast_for, decorate, sample_cast
 from .agents.runner import add_note, analyze, advance, baseline, create_run, skip_issue
 from .agents.planning import ORDER, next_phase, role_count
 from .agents.progress import progress, baseline_text, current_issue, display_steps, evidence, is_complete, issue_cards, issue_notes, new_issues, pipeline_text
@@ -18,6 +19,7 @@ from .integrations.transport import dummy_mode
 
 MODEL_ERRORS = (ValueError, KeyError, TypeError, OSError)
 CONFLICT = gettext_noop('다른 요청에서 단계가 진행되었습니다. 저장된 상태에서 다시 시작하세요.')
+STEP_NUMBER = {'summary': 2, 'discussion': 3, 'review': 4, 'proposal': 5}  # Lights the header pipeline up to this page.
 
 
 def attempt(run, action):
@@ -33,7 +35,7 @@ def latest_policies():
     key = 'latest_policies:dummy' if dummy_mode() else 'latest_policies'  # Toggling the dummy mode never serves the other list.
     policies = cache.get(key)
     if policies is None:
-        policies = newest_youth_policies()
+        policies = newest_youth_policies(k=5)
         cache.set(key, policies, 30 * 60)
     return policies
 
@@ -75,7 +77,7 @@ def home(request):
         else:
             attempt(run, analyze)
             return redirect('review', pk=run.pk)
-    return render(request, 'home.html', {'error': error})
+    return render(request, 'home.html', {'error': error, 'cast': sample_cast(), 'step_number': 1})
 
 def owned(request, pk):
     run = get_object_or_404(ReviewRun, pk=pk, owner=request.session.session_key or '')
@@ -95,13 +97,19 @@ def review_page(request, run, error='', status=200):
     if run.selected_role is None:
         page = 'summary'
     steps = display_steps(run)
+    issues = issue_cards(run, steps)
+    avatars = cast_for(run)
+    decorate(run, avatars, steps, issues)
     reached = ORDER.index(current)
     context = {
-        'phase': page,
+        'phase': page, 'step_number': STEP_NUMBER[page],
         'phase_done': page == 'summary' or ORDER.index(page) < reached, 'phase_ready': page == 'summary' or ORDER.index(page) <= reached,
-        'display_steps': steps, 'issues': issue_cards(run, steps), 'current': current_issue(run), 'new_issues': new_issues(steps), 'notes': issue_notes(run),
+        'display_steps': steps, 'issues': issues, 'current': current_issue(run), 'new_issues': new_issues(steps), 'notes': issue_notes(run),
         'evidence': evidence(run),
         'form_error': error, 'run': run, 'complete': is_complete(run),
+        'final': run.steps[-1]['result'] if is_complete(run) else None,
+        'cast': [{**role, 'avatar': avatar} for role, avatar in zip(run.analysis.get('roles', []), avatars)],
+        'my_avatar': avatars[run.selected_role] if run.selected_role is not None else '',
         'starting': request.GET.get('start') == '1',  # Just picked a role: the issue step starts at once, so its wait screen shows from the first paint.
         'selected': run.analysis['roles'][run.selected_role]['name'] if run.selected_role is not None else '',
     }
@@ -124,8 +132,10 @@ def step_response(request, run, status=200, message=''):
         data = progress(run)
         data['message'] = message
         steps = display_steps(run)
+        issues = issue_cards(run, steps)
+        decorate(run, cast_for(run), steps, issues)
         data['steps_html'] = render_to_string('review_steps.html', {'display_steps': steps, 'all_steps': True})
-        data['issues_html'] = render_to_string('issue_cards.html', {'issues': issue_cards(run, steps)})
+        data['issues_html'] = render_to_string('issue_cards.html', {'issues': issues})
         current = current_issue(run)
         data['current_issue_html'] = render_to_string('current_issue.html', {'current': current})
         data['skip_html'] = render_to_string('skip_bar.html', {'current': current})
@@ -215,7 +225,7 @@ def compare_page(request, run, error='', status=200):
                           {'label': 'B' if label == 'A' else 'A', 'source': _('단일 프롬프트'), 'text': baseline_text(run)}],
                          key=lambda result: result['label'])
     return render(request, 'compare.html', {'run': run, 'results': results, 'form_error': error,
-                  'rated': 'preferred' in run.evaluation}, status=status)
+                  'rated': 'preferred' in run.evaluation, 'step_number': 6}, status=status)
 
 
 @require_GET

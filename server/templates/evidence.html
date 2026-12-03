@@ -1,11 +1,8 @@
 {% load i18n %}<section class="issues-section" id="evidence">
-<div class="section-heading">
-<div>
-<span class="eyebrow">SERVER SOURCES</span>
+<div class="section-title">
 <h2>{% trans '에이전트가 참고한 서버 자료' %}</h2>
 </div>
-</div>
-{% for doc in evidence %}<details class="glass version-details" open>
+{% for doc in evidence %}<details class="panel version-details" open>
 <summary>{% trans doc.kind as kind %}{{ doc.title }} <small>{% blocktranslate with issuer=doc.issuer version=doc.version %}{{ issuer }} · {{ version }} · {{ kind }} 자료{% endblocktranslate %}</small></summary>
 {% for cite in doc.cites %}<p><strong>{{ cite.label }}</strong> · {% blocktranslate with page=cite.page %}{{ page }}쪽{% endblocktranslate %} · {{ cite.finding }}</p>
 {% ifchanged cite.quote %}<blockquote>{{ cite.quote }}</blockquote>{% endifchanged %}{% endfor %}

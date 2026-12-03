@@ -154,7 +154,8 @@ def cite(schema):
 
 def latest_policies():
     now = datetime.datetime.now().replace(microsecond=0)
-    policies = [('청년 월세 지원 대상 확대', '국토교통부'), ('청년 일자리 첫걸음 지원', '고용노동부'), ('청년 마음건강 바우처', '보건복지부')]
+    policies = [('청년 월세 지원 대상 확대', '국토교통부'), ('청년 일자리 첫걸음 지원', '고용노동부'), ('청년 마음건강 바우처', '보건복지부'),
+                ('청년 창업 공간 지원', '중소벤처기업부'), ('청년 문화예술패스', '문화체육관광부')]
     return [{'id': f'dummy-{number}', 'title': f'[더미] {title}', 'category': ministry, 'hue': zlib.crc32(ministry.encode()) % 360,
              'approved': now - datetime.timedelta(days=number),
              'text': f'[더미] {title}\n\n화면 확인용 더미 정책이에요. 지원 대상은 만 19세에서 34세 청년이며, 신청은 온라인으로 받아요. 세부 기준은 공고문에서 확인하세요.'}
