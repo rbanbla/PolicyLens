@@ -17,7 +17,7 @@ from .models import ReviewRun
 from .avatars import cast_for, decorate, sample_cast
 from .agents.runner import REPLAY_DELAY, add_note, analyze, advance, baseline, create_run, replay, replay_baseline, skip_issue
 from .agents.planning import ORDER, next_phase, role_count
-from .agents.progress import progress, baseline_text, current_issue, display_steps, evidence, is_complete, issue_cards, issue_notes, new_issues, pipeline_text
+from .agents.progress import progress, baseline_text, compare_items, current_issue, display_steps, evidence, is_complete, issue_cards, issue_notes, new_issues
 from .agents.tools.documents import read_pages
 from .integrations.policy_suggest import newest_youth_policies
 from .integrations.transport import dummy_mode
@@ -285,10 +285,12 @@ def compare_page(request, run, error='', status=200):
     results = []
     if run.baseline:
         label = run.evaluation['pipeline']
-        results = sorted([{'label': label, 'source': 'PolicyLens', 'text': pipeline_text(run)},
-                          {'label': 'B' if label == 'A' else 'A', 'source': _('단일 프롬프트'), 'text': baseline_text(run)}],
+        results = sorted([{'label': label, 'source': 'PolicyLens', 'items': compare_items(run.steps[-1]['result']['items'])},
+                          {'label': 'B' if label == 'A' else 'A', 'source': _('단일 프롬프트'), 'items': compare_items(run.baseline_items),
+                           'text': '' if run.baseline_items else baseline_text(run)}],
                          key=lambda result: result['label'])
-    return render(request, 'compare.html', {'run': run, 'results': results, 'form_error': error,
+    return render(request, 'compare.html', {'run': run, 'results': results, 'form_error': error, 'count': len(run.steps[-1]['result']['items']),
+                  'rows': max([len(result['items']) for result in results] + [0]) + 1,
                   'rated': 'preferred' in run.evaluation, 'step_number': 6, 'demo': request.session.get('demo', False),
                   'my_avatar': cast_for(run)[run.selected_role] if run.selected_role is not None else '',
                   'selected': run.analysis['roles'][run.selected_role]['name'] if run.selected_role is not None else ''}, status=status)

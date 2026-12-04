@@ -125,7 +125,7 @@ def baseline(data):
                        'my_reading': '이 표현은 넓은 범위를 뜻해요. 그러면 지원 대상이 돼요.', 'other_role': '국토교통부',
                        'other_reading': '이 표현은 좁은 범위를 뜻해요. 그러면 지원에서 빠질 수 있어요.', 'check': '공고문에서 세부 기준을 확인하세요.',
                        'question': '세부 기준은 언제 공개되나요?', 'uncertainty': '세부 기준이 문서에 없어요.'}
-                      for number, cite in enumerate(quotes(pages_of(data), 2))]}
+                      for number, cite in enumerate(quotes(pages_of(data), 3))]}  # As many items as the final step gives.
 
 
 def respond(payload):

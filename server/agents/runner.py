@@ -267,7 +267,8 @@ def replay(run, saved):
     save_notes(run, [note for note in saved['notes'] if note['step'] == number], number)
 
 def replay_baseline(run, saved):
-    run.baseline, run.baseline_items = saved['baseline'], saved['baseline_items']
+    # Answers saved before the count was asked for may list more items; the comparison keeps as many as PolicyLens gave.
+    run.baseline, run.baseline_items = saved['baseline'], saved['baseline_items'][:len(run.steps[-1]['result']['items'])]
     run.evaluation = {'pipeline': random.choice('AB')}
     run.error = ''
     run.save(update_fields=['baseline', 'baseline_items', 'evaluation', 'error'])
@@ -296,8 +297,9 @@ def add_note(run, pk):
 def baseline(run):
     # The comparison arm: same model and document, the question a user would type, answered in one call into the same caution fields.
     # No roles, debate, sources, quote checks or repair: only the shape is checked, so both sides of the comparison show the same fields.
-    role = run.analysis['roles'][run.selected_role]['name']
-    payload = {'model': run.model, 'store': False, 'instructions': run.prompts['baseline_en' if run.language == 'en' else 'baseline'].replace('{role}', role),
+    # It is asked for as many items as PolicyLens gave, so the two sides are compared item for item, not by length.
+    role, count = run.analysis['roles'][run.selected_role]['name'], len(run.steps[-1]['result']['items'])
+    payload = {'model': run.model, 'store': False, 'instructions': run.prompts['baseline_en' if run.language == 'en' else 'baseline'].replace('{role}', role).replace('{count}', str(count)),
                'input': json.dumps({'pages': numbered_pages(run.pages)}, ensure_ascii=False), 'max_output_tokens': 6000,
                'text': {'format': {'type': 'json_schema', 'name': 'baseline', 'strict': True, 'schema': BASELINE_ITEMS}}}
     text = output_text(call_model(run, 'baseline', payload, ready_key(run))).strip()
@@ -305,7 +307,9 @@ def baseline(run):
     validate_shape(output, BASELINE_ITEMS)
     if not output['items']:
         raise ValueError(gettext('모델 응답이 비어 있습니다. 다시 시도하세요.'))
-    run.baseline, run.baseline_items = text, output['items']
+    if len(output['items']) < count:
+        raise ValueError(gettext('단일 프롬프트가 주의할 조항을 %(count)s개보다 적게 골랐어요. 다시 시도하세요.') % {'count': count})
+    run.baseline, run.baseline_items = text, output['items'][:count]  # Items come in order of importance, so extra ones are the least important.
     run.evaluation = {'pipeline': random.choice('AB')}
     run.error = ''
     run.save(update_fields=['baseline', 'baseline_items', 'evaluation', 'error', 'calls'])

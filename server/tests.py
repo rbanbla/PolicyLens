@@ -21,7 +21,7 @@ from .management.commands.load_sources import PROBE, saved_vectors
 from .management.commands.eval_retrieval import hit_at_5, recall_at_5
 from .agents.memory.context import assigned_claim
 from .agents.planning import next_phase, next_stage
-from .agents.progress import evidence, pipeline_text, plain_text
+from .agents.progress import compare_items, evidence, plain_text
 from .agents.schemas import BASELINE_ITEMS, report
 from .agents.runner import MAX_TOOL_ROUNDS, for_model
 from .agents.tools.documents import align_citations, check_quote, flagged_lines
@@ -1165,7 +1165,9 @@ class ReviewFlowTests(TestCase):
             self.client.post(f'/reviews/{run.pk}/compare/run/')
             self.assertEqual(model.call_count, 1)
         payload = model.call_args.args[0]
-        self.assertIn('나는 임대인인데, 나한테 불리한 조항 찾아줘.', payload['instructions'])
+        count = len(run.steps[-1]['result']['items'])
+        self.assertIn(f'나는 임대인인데, 나한테 불리한 조항 {count}개 찾아줘.', payload['instructions'])
+        self.assertIn(f'항목은 꼭 {count}개를 만든다.', payload['instructions'])
         self.assertEqual(payload['text']['format']['schema'], BASELINE_ITEMS)
         self.assertNotIn('tools', payload)
         self.assertEqual(data_of(payload), {'pages': [{'page': 1, 'text': TEXT}]})  # The document alone: no roles, debate or sources.
@@ -1182,13 +1184,29 @@ class ReviewFlowTests(TestCase):
         run.save()
         with patch('server.integrations.transport.call', side_effect=self.baseline_replies()):
             page = self.client.post(f'/reviews/{run.pk}/compare/run/', follow=True)
-        texts = re.findall(r'<p class="compare-text" tabindex="0">(.*?)</p>', page.content.decode(), re.S)
-        self.assertEqual(len(texts), 2)
-        for text in texts:
-            self.assertTrue(text.startswith('1. '))
-            for label in ('원문(1쪽): ', '영향: ', '갈리는 표현: ', '내 해석: ', '지자체의 해석: ', '확인할 것: ', '물어볼 질문: ', '불확실한 부분: '):
-                self.assertIn(label, text)
-            self.assertNotIn('참고 자료', text)  # Only PolicyLens has server sources, so they would give its side away.
+        sides = page.content.decode().split('<div class="compare-side')[1:]
+        sides[-1] = sides[-1].split('compare-form')[0]
+        self.assertEqual(len(sides), 2)
+        for side in sides:
+            self.assertEqual(side.count('<article class="compare-card">'), 1)
+            for label in ('1쪽', '해당 조항', '갈리는 표현', '내 해석', '지자체의 해석', '내게 미치는 영향', '내가 확인할 것', '담당 기관에 물어볼 질문', '불확실한 부분'):
+                self.assertIn(label, side)
+            self.assertNotIn('자료에서 확인한 내용', side)  # Only PolicyLens has server sources, so they would give its side away.
+
+    def test_baseline_gives_as_many_items_as_policylens(self):
+        run = self.completed_run()
+        count = len(run.steps[-1]['result']['items'])
+        # Too few is refused and can be made again; extra items are cut from the end, where the least important come.
+        with patch('server.integrations.transport.call', return_value=response({'items': [baseline_item('하나')] * (count - 1)})):
+            page = self.client.post(f'/reviews/{run.pk}/compare/run/', follow=True)
+        if count > 1:
+            self.assertContains(page, f'{count}개보다 적게')
+        many = [baseline_item(f'항목 {n}') for n in range(count + 2)]
+        with patch('server.integrations.transport.call', return_value=response({'items': many})):
+            page = self.client.post(f'/reviews/{run.pk}/compare/run/', follow=True)
+        run.refresh_from_db()
+        self.assertEqual(run.baseline_items, many[:count])
+        self.assertEqual(page.content.decode().count('<article class="compare-card">'), 2 * count)
 
     def test_baseline_waits_for_completed_review(self):
         run = self.create_run()
@@ -1225,13 +1243,13 @@ class ReviewFlowTests(TestCase):
                 with patch('server.integrations.transport.call', side_effect=self.baseline_replies()), \
                         patch('server.agents.runner.random.choice', return_value=side):
                     page = self.client.post(f'/reviews/{run.pk}/compare/run/', follow=True)
-                self.assertNotContains(page, ' · PolicyLens')
-                self.assertNotContains(page, ' · 단일 프롬프트')
+                self.assertNotContains(page, '<span class="tag">PolicyLens</span>')
+                self.assertNotContains(page, '<span class="tag">단일 프롬프트</span>')
                 html = page.content.decode()
                 self.assertEqual(html.index('단일 답변') < html.index('결정 전 확인 필요'), side == 'B')
         self.assertEqual(self.client.post(f'/reviews/{run.pk}/compare/rate/', {'preferred': 'C'}).status_code, 400)
         page = self.client.post(f'/reviews/{run.pk}/compare/rate/', {'preferred': 'A', 'note': '이유'}, follow=True)
-        self.assertContains(page, ' · PolicyLens')
+        self.assertContains(page, '<span class="tag">PolicyLens</span>')
         self.client.post(f'/reviews/{run.pk}/compare/rate/', {'preferred': 'B'})
         run.refresh_from_db()
         self.assertEqual((run.evaluation['preferred'], run.evaluation['note']), ('A', '이유'))
@@ -1270,10 +1288,8 @@ class ReviewFlowTests(TestCase):
         self.assertContains(page, '지자체의 해석')
         self.assertContains(page, '지자체는 재량으로 대상을 정할 수 있다고 읽는다')
         run.refresh_from_db()
-        text = pipeline_text(run)
-        self.assertIn('내 해석: 기준이 없으면 탈락할 수 있다고 읽는다', text)
-        self.assertLess(text.index('갈리는 표현: "월세를 지원받는다"'), text.index('내 해석: '))
-        self.assertLess(text.index('내 해석: '), text.index('지자체의 해석: '))
+        item = compare_items(run.steps[-1]['result']['items'])[0]
+        self.assertEqual((item['phrase'], item['my_reading'], item['other_role']), ('월세를 지원받는다', '기준이 없으면 탈락할 수 있다고 읽는다', '지자체'))
 
     def test_disputed_phrase_is_cut_back_to_the_quoted_clause(self):
         run = self.create_run()
@@ -2172,7 +2188,7 @@ class LanguageTests(TestCase):
         with patch('server.integrations.transport.call', side_effect=self.baseline_replies('Single answer')) as model:
             page = self.client.post(f'/reviews/{run.pk}/compare/run/', follow=True)
         self.assertIn("I'm a Landlord", model.call_args_list[0].args[0]['instructions'])
-        self.assertEqual(page.content.decode().count('Impact: '), 2)  # Both sides carry the same English field names.
+        self.assertEqual(page.content.decode().count('How it affects me'), 2)  # Both sides carry the same English field names.
         run.refresh_from_db()
         # The radio's value is the stored Korean answer; only its label is translated.
         self.assertEqual(self.leftover_korean(page.content.decode().replace('value="비슷함"', ''), run), [])
@@ -2317,6 +2333,15 @@ class DemoTests(TestCase):
         self.assertEqual(run.steps, saved.steps)
         self.assertEqual(list(run.notes.values_list('step', 'issue')), [(3, '메모 쟁점')])
         self.assertEqual(run.baseline_items, [baseline_item('저장된 단일 답변')])
+        # A saved answer with more items than the saved review is cut to the same count.
+        template['roles'][0]['baseline_items'] = [baseline_item(f'저장 {n}') for n in range(len(saved.steps[-1]['result']['items']) + 3)]
+        run.baseline, run.evaluation = '', {}
+        run.save()
+        with patch('server.views.demo_template', return_value=template), patch('server.integrations.transport.call') as model:
+            self.client.post(f'/reviews/{run.pk}/compare/run/')
+        model.assert_not_called()
+        run.refresh_from_db()
+        self.assertEqual(len(run.baseline_items), len(saved.steps[-1]['result']['items']))
         self.assertIn(run.evaluation['pipeline'], ('A', 'B'))
 
     @patch('server.views.demo_template', return_value=None)  # The live path, as when no saved run ships.

@@ -376,9 +376,15 @@ msgstr ""
 "These are two results made from the same document and the same position. "
 "Save your rating and we will tell you which side used which method."
 
-#: server/templates/compare.html:13
-msgid "비교용 답변을 만들려면 모델을 한 번 더 호출해요."
-msgstr "Creating the comparison answer takes one more model call."
+#: server/templates/compare.html:14
+#, python-format
+msgid ""
+"비교용 답변을 만들려면 모델을 한 번 더 호출해요. 이 검토와 같은 수인 주의할 조"
+"항 %(count)s개를 고르게 해서 항목끼리 견줄 수 있어요."
+msgstr ""
+"Creating the comparison answer takes one more model call. It is asked for "
+"the same number of clauses to watch as this review, %(count)s, so the two "
+"can be compared item by item."
 
 #: server/templates/compare.html:14
 msgid "비교 결과 만들기"
@@ -1248,3 +1254,15 @@ msgstr "Please choose the more helpful result."
 #: server/templates/compare.html:4
 msgid "결과 비교"
 msgstr "Compare results"
+
+#: server/templates/compare.html:23
+#, python-format
+msgid "조항 %(counter)s개"
+msgid_plural "조항 %(counter)s개"
+msgstr[0] "%(counter)s clause"
+msgstr[1] "%(counter)s clauses"
+
+#: server/agents/runner.py:313
+#, python-format
+msgid "단일 프롬프트가 주의할 조항을 %(count)s개보다 적게 골랐어요. 다시 시도하세요."
+msgstr "The single prompt picked fewer than %(count)s clauses to watch. Try again."

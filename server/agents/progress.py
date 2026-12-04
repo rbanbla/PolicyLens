@@ -157,35 +157,14 @@ def plain_text(text):
     return re.sub(r'\n{3,}', '\n\n', text)
 
 
-def caution_text(items):
-    # Both sides of the comparison use these lines, so the layout does not reveal which result is which. Empty fields are left out.
-    fields = [(_('영향: %(text)s'), 'impact'), (_('내 해석: %(text)s'), 'my_reading'), (None, 'other_reading'), (_('확인할 것: %(text)s'), 'check'),
-              (_('물어볼 질문: %(text)s'), 'question'), (_('불확실한 부분: %(text)s'), 'uncertainty')]
-    lines = []
-    for number, item in enumerate(items, 1):
-        page, quote = item['citation']['page'], item['citation']['quote']
-        lines.append(f'{number}. {item["issue"]}')
-        if item['reason'].strip():
-            lines.append(item['reason'])
-        if quote.strip():
-            lines.append((_('원문(%(page)s쪽): %(quote)s') if page else _('원문: %(quote)s')) % {'page': page, 'quote': quote})
-        for label, key in fields:
-            if key == 'my_reading' and item.get('phrase', '').strip():  # The disputed words come right before the readings.
-                lines.append(_('갈리는 표현: "%(text)s"') % {'text': item['phrase']})
-            if item.get(key, '').strip():
-                # The other reading carries the name of the role who reads it that way.
-                values = {'text': item[key], 'name': item.get('other_role', '').strip() or _('상대')}
-                lines.append((label or _('%(name)s의 해석: %(text)s')) % values)
-        lines.append('')  # No server-source lines: only PolicyLens has them, so they would give its side away. Page 5 shows them.
-    return '\n'.join(lines)
-
-
-def pipeline_text(run):
-    return caution_text(run.steps[-1]['result']['items'])
+def compare_items(items):
+    # Both sides of the comparison show the same fields with no markdown marks, so the layout does not reveal which result is which.
+    # No server sources: only PolicyLens has them, so they would give its side away. Page 5 shows them.
+    keys = ('issue', 'reason', 'quote', 'phrase', 'my_reading', 'other_role', 'other_reading', 'impact', 'check', 'question', 'uncertainty')
+    flat = [{**item.get('citation', {}), **item} for item in items]  # PolicyLens keeps page and quote in its citation.
+    return [{'page': item.get('page'), **{key: plain_text(item.get(key, '')).strip() for key in keys}} for item in flat]
 
 
 def baseline_text(run):
     # Runs compared before the answer was copied into fields still show the answer itself.
-    if not run.baseline_items:
-        return plain_text(run.baseline)
-    return plain_text(caution_text([{**item, 'citation': {'page': item['page'], 'quote': item['quote']}} for item in run.baseline_items]))
+    return plain_text(run.baseline)
