@@ -92,6 +92,11 @@ VibeHub GitLab 저장소의 main에 push하면 CI가 루트의 `Dockerfile`로 �
 `.venv/bin/python manage.py evaluate <doc_id>`는 문서 하나를 서비스와 같은 파이프라인으로 실행해 `data/reviewed/runs/`에 저장한다. 문서 발행일 이전의 정책 자료만 보며, `--no-sources`를 붙이면 서버 자료 없이 실행한다. `.venv/bin/python manage.py score`는 저장된 결과가 정답 초안의 쟁점을 언급하는지 키워드로 세며 사람 채점을 대신하지 않는다.
 
 제품 계약은 docs/PRODUCT_PLAN.md, 작업 규칙은 AGENTS.md, 화면 규칙은 docs/DESIGN.md, 검증 기록은 docs/IMPLEMENTATION_STATUS.md, 데이터 수집과 평가는 docs/DATA_PLAN.md를 따른다. `.venv/bin/python manage.py test server`로 회귀 검증을 실행한다.
+###12월 4일 주요 수정 사항 정리 
+
+1. 페르소나 추출 방식을 기존 자유에서 청년. 정책 기관, 이로 인해 영향을 받을 수 있는 다른 이해관계자(선택)으로 정하여 이해관계자가 3명이여야 하는 이유 설명
+2. 토론 프롬프트 변경으로 충돌로 발견할 수 있는 새로운 관점을 넓힘
+3. A/B 비교 화면 구현
 
 ### DATA SOURCE
 본 프로젝트는 다음 공공기관에서 제공하는 정책 정보를 활용한다.
