@@ -2080,66 +2080,7 @@ blockquote small {
 .current-issue:empty {
   display:none
 }
-.issue-aim {
-  /* What this issue is meant to show the user: the loss on the clause and what to check, from the issues step. */
-  flex-basis:100%;
-  display:grid;
-  grid-template-columns:auto minmax(0,1fr);
-  gap:4px 12px;
-  margin:4px 0 0;
-  font-size:13px;
-  line-height:1.5
-}
-.issue-aim div {
-  display:contents
-}
-.issue-aim dt {
-  font-weight:650;
-  color:var(--risk)
-}
-.issue-aim div+div dt {
-  color:var(--signal-dark)
-}
-.issue-aim dd {
-  margin:0;
-  color:var(--ink)
-}
-.issue-outcome {
-  /* Where an issue ends: what came out for the user, not a verdict on the policy. */
-  align-self:stretch;
-  padding:14px 18px;
-  border:1px solid var(--band-line);
-  border-radius:16px;
-  background:#fff
-}
-.issue-outcome .eyebrow {
-  display:block;
-  margin-bottom:6px;
-  color:var(--signal-dark)
-}
-.issue-outcome p {
-  margin:0;
-  font-size:14px;
-  line-height:1.6;
-  color:var(--ink)
-}
-.issue-outcome .outcome-why {
-  margin-top:6px;
-  color:var(--sub)
-}
-.issue-outcome small {
-  display:block;
-  margin-top:8px;
-  color:var(--muted);
-  font-size:12px
-}
-.issue-outcome.is-capped {
-  border-color:var(--risk-line);
-  background:var(--risk-bg)
-}
-.issue-outcome.is-capped .eyebrow {
-  color:var(--risk)
-}
+
 .skip-bar {
   /* Sits under the chat like a messenger's input row: a hint on the left, the move-on button on the right. */
   display:flex;

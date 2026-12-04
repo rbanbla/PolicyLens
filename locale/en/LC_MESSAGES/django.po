@@ -1248,34 +1248,3 @@ msgstr "Please choose the more helpful result."
 #: server/templates/compare.html:4
 msgid "결과 비교"
 msgstr "Compare results"
-
-#: server/templates/review.html:24
-#, python-format
-msgid "%(role)s인 내가 이 조항에서 무엇을 잃을 수 있는지, 다른 역할은 왜 다르게 읽는지, 무엇을 확인해야 하는지 찾는 토론이에요."
-msgstr "As %(role)s, this debate finds what you may lose on each clause, why the other roles read it differently, and what you should check."
-
-#: server/templates/current_issue.html:3
-msgid "잃을 수 있는 것"
-msgstr "What you may lose"
-
-#: server/templates/current_issue.html:3
-msgid "확인할 것"
-msgstr "What to check"
-
-#: server/templates/review_steps.html:3
-#, python-format
-msgid "쟁점 %(number)s · 발언 상한"
-msgstr "Issue %(number)s · statement limit"
-
-#: server/templates/review_steps.html:4
-msgid "발언이 상한에 닿아 사회자가 정리하지 못하고 넘어갔어요. 이 쟁점은 주의 조항에서 내 입장으로 다시 정리해요."
-msgstr "The statements reached the limit, so the moderator moved on without wrapping up. The clauses to watch sort this issue out again for your role."
-
-#: server/templates/review_steps.html:107
-#, python-format
-msgid "쟁점 %(number)s에서 드러난 것"
-msgstr "What issue %(number)s brought out"
-
-#: server/templates/review_steps.html:110
-msgid "역할끼리의 동의는 정책이 정해진 것이 아니에요. 주의 조항에서 내 입장으로 다시 정리해요."
-msgstr "Roles agreeing with each other does not decide the policy. The clauses to watch sort this out again for your role."

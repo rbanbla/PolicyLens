@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PolicyLens 토론 실험 기록</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 연구 노트처럼 담담하게, 결론 먼저, 숫자는 표로.
+   IDEA: 중앙은행 보고서 — 제목 아래 핵심 수치 줄, 그 아래 조건별 표.
+   PICTURE: 새 쟁점 수가 조건마다 어떻게 늘었는지 보여 주는 가로 막대 한 장.
+   COLOUR and TYPE: 흰 바탕, 먹색 글자, 짙은 청록 하나. Noto Serif KR 제목 + Noto Sans KR 본문.
+   LAYOUT: 1100px 단, 표는 가로 스크롤, 휴대폰에서는 한 줄로 쌓기. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e6ecec);--mute:light-dark(#5b636b,#9aa7aa);--rule:light-dark(#dfe3e6,#24323a);--teal:light-dark(#0b5d63,#5cc2c9);--soft:light-dark(#eef5f5,#13252a);--warn:light-dark(#8a3b12,#f0a477)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1100px;margin:0 auto;padding:0 max(4vw,16px)}
+header{padding:48px 0 24px;border-bottom:1px solid var(--rule)}
+h1{font:700 clamp(30px,4.4vw,46px)/1.15 "Noto Serif KR",serif;margin:0 0 14px;text-wrap:balance}
+h2{font:700 26px/1.3 "Noto Serif KR",serif;margin:56px 0 12px;text-wrap:balance}
+h3{font-size:18px;margin:28px 0 8px}
+p,li{max-width:72ch}
+.lede{font-size:18px;color:var(--mute);margin:0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:0;border-top:1px solid var(--rule);margin-top:28px}
+.kpi{padding:18px 18px 18px 0;border-bottom:1px solid var(--rule)}
+.kpi b{display:block;font:700 clamp(30px,4vw,40px)/1.1 "Noto Serif KR",serif;color:var(--teal)}
+.kpi span{font-size:14px;color:var(--mute)}
+nav.scroll{display:flex;gap:18px;overflow-x:auto;padding:14px 0;border-bottom:1px solid var(--rule);font-size:15px;white-space:nowrap}
+nav a{color:var(--teal);text-decoration:none}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;background:var(--bg);z-index:2}}
+html{scroll-padding-top:64px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14.5px;margin:10px 0}
+th,td{padding:8px 10px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
+th{font-weight:500;color:var(--mute);font-size:13.5px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.best td{background:var(--soft)}
+.bars{margin:16px 0 4px}
+.bar{display:grid;grid-template-columns:4.5em minmax(0,1fr) 4em;gap:10px;align-items:center;margin:6px 0;font-size:14px}
+.bar i{display:block;height:18px;background:var(--teal);border-radius:2px}
+.bar i.zero{background:var(--rule);width:3px}
+.bar em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+.note{border-left:3px solid var(--teal);padding:4px 0 4px 16px;margin:16px 0}
+.note small{color:var(--mute)}
+.warn{border-left-color:var(--warn)}
+figure{margin:20px 0}
+figure img{width:100%;max-width:820px;border:1px solid var(--rule);border-radius:6px;display:block}
+figcaption{font-size:14px;color:var(--mute);margin-top:6px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:20px}
+pre{background:var(--soft);padding:14px;border-radius:6px;overflow-x:auto;font-size:13.5px;line-height:1.5}
+code{overflow-wrap:anywhere;font-size:.92em}
+.copy{font:inherit;font-size:13px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:4px;padding:6px 12px;min-height:36px;cursor:pointer}
+.copy:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+footer{margin:64px 0 40px;color:var(--mute);font-size:14px;border-top:1px solid var(--rule);padding-top:16px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>사회자가 새 쟁점을 0개에서 회당 2개 넘게 찾게 되었고, 토론은 협상 대신 확인할 것을 드러냅니다</h1>
+<p class="lede">PolicyLens 4쪽(쟁점 토론)의 토론 과정을 다듬은 프롬프트 13조건을 서울시 청년월세지원 모집공고와 이공계 연구생활장려금 시행계획 두 문서로 실제 실행한 기록입니다. 화면과 서비스 구조(단계, 스키마, 서버 규칙)는 그대로 두고, 각 실행이 저장하는 사회자·발언 프롬프트 문구만 바꿨습니다.</p>
+<div class="kpis">
+<div class="kpi"><b>0 → 2.0</b><span>회당 새 쟁점 메모 (C0~C4 → N5, 추가 비용 없음)</span></div>
+<div class="kpi"><b>2.4</b><span>회당 새 쟁점 (N7, 메모까지 토론하면 토큰 약 2배)</span></div>
+<div class="kpi"><b>25개</b><span>원래 쟁점 밖에서 찾은 서로 다른 조항 (월세 17, 장려금 8)</span></div>
+<div class="kpi"><b>44% → 0%</b><span>"확인되어 닫아요"처럼 정책이 정해진 듯 닫은 비율 (데모 → C1 이후)</span></div>
+</div>
+</header>
+<nav class="scroll" aria-label="섹션">
+<a href="#methods">시도한 방법</a><a href="#purpose">토론 목적</a><a href="#new-issues">새 쟁점</a><a href="#examples">실제 메모</a><a href="#screens">화면</a><a href="#limits">한계</a><a href="#next">다음 할 일</a><a href="#repro">재현</a>
+</nav>
+
+<h2 id="methods">시도한 방법</h2>
+<p>모든 실행은 두 문서의 저장된 데모와 같은 분석·인물·쟁점 단계(1단계 결과)에서 출발합니다. 그래서 조건끼리 같은 쟁점 3개를 토론합니다. 역할은 월세 공고에서 일반 1인 청년, 청년 한부모, 서울시 집행 담당자, 장려금 시행계획에서 이공계 대학원생, 참여 대학, 사업 관리 기관이며, 각 역할을 사용자 역할로 골라 따로 실행했습니다.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>조건</th><th>바꾼 것</th><th>노린 것</th><th class="n">완료 실행</th></tr></thead>
+<tbody>
+<tr><td>D</td><td>저장된 데모 토론(기준선)</td><td>지금 서비스</td><td class="n">6</td></tr>
+<tr><td>C0</td><td>현재 프롬프트 그대로 다시 실행</td><td>기준선</td><td class="n">6</td></tr>
+<tr><td>C1</td><td>사회자가 쟁점을 닫을 때 손실, 다른 읽기, 확인할 것을 쓰고 "확인되어/동의/합의"를 쓰지 않음</td><td>정해진 듯 닫기 없애기</td><td class="n">6</td></tr>
+<tr><td>C2</td><td>C1 + 사회자 질문이 새 기준이나 예외를 내놓으라 하지 않고 어떻게 읽고 적용하는지 물음</td><td>협상 질문 줄이기</td><td class="n">6</td></tr>
+<tr><td>C3</td><td>C2 + 발언의 요청을 "바꿔 달라"에서 "어떻게 적용하는지 밝혀 달라"로, 집행기관은 새 예외를 약속하지 않음</td><td>확인할 것 드러내기</td><td class="n">9</td></tr>
+<tr><td>C4</td><td>C3 + 쟁점 요약을 쉬운 말과 사용자 역할의 구체적인 한 경우로</td><td>정책 이해</td><td class="n">6</td></tr>
+<tr><td>N1</td><td>C3 + 사회자가 발언마다 다른 조항에 기대거나 부딪히는지 보고 메모 (부딪힘 유형을 예로 듦)</td><td>새 쟁점 찾기</td><td class="n">6</td></tr>
+<tr><td>N2</td><td>N1 + 1단계가 찾아 둔 조항 목록(17개/10개) 중 쟁점이 안 된 조항이 발언에서 건드려지면 메모, 이유에 발언자 이름</td><td>근거 있는 메모</td><td class="n">6</td></tr>
+<tr><td>N3</td><td>N2 + 발언자가 다른 조항 때문에 손실이 커지면 쪽수와 함께 한 마디 짚게 함 (원래 "다른 조항으로 옮기지 않는다")</td><td>충돌이 말에 드러나게</td><td class="n">9</td></tr>
+<tr><td>N4</td><td>N3 + 메모를 사용자가 고른 것처럼 토론에 추가 (최대 4개)</td><td>메모가 토론감인지 검증</td><td class="n">6</td></tr>
+<tr class="best"><td>N5</td><td>N3 + 쟁점을 닫을 때 그 쟁점 발언 전체를 다시 읽고 건드려진 다른 조항을 한꺼번에 메모</td><td>놓친 충돌 줍기</td><td class="n">9</td></tr>
+<tr><td>N6</td><td>N5 + 1단계가 뺀 조항의 제외 이유가 토론에서 뒤집히면 메모</td><td>빠뜨린 조항 되살리기</td><td class="n">9</td></tr>
+<tr><td>N7</td><td>N6 + 메모를 토론에 추가 (최대 4개)</td><td>연쇄로 더 찾기</td><td class="n">8</td></tr>
+<tr><td>N8</td><td>N7 + 최대 8개, 메모 토론 중 나온 메모도 다시 토론</td><td>연쇄 효과</td><td class="n">3</td></tr>
+</tbody></table></div>
+<p>모델은 gpt-5.6-luna, 모든 실행은 실제 API 호출입니다. 이번에 89회가 끝까지 실행되었고 16회는 크레딧이 떨어져 멈췄습니다(<a href="#limits">한계</a>).</p>
+
+<h2 id="purpose">토론이 목적을 드러내는가</h2>
+<p>규칙 기반 수치입니다(<code>analyze.py</code>). 조건마다 18~43개 쟁점을 셌습니다. 협상 질문은 사회자가 새 기준·예외·보전을 내놓으라 한 비율, 변경 요청은 발언의 요청이 조항을 바꿔 달라는 비율, 확인 요청은 어떻게 적용하는지 밝혀 달라는 비율입니다.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>조건</th><th class="n">쟁점</th><th class="n">협상 질문</th><th class="n">변경 요청</th><th class="n">확인 요청</th><th class="n">정해진 듯 닫기</th><th class="n">목적을 말하며 닫기</th><th class="n">반박·제한 비율</th><th class="n">되풀이</th><th class="n">토큰 중앙값</th></tr></thead>
+<tbody>
+<tr><td>D 데모</td><td class="n">18</td><td class="n">39%</td><td class="n">79%</td><td class="n">10%</td><td class="n">44%</td><td class="n">31%</td><td class="n">99%</td><td class="n">19%</td><td class="n">—</td></tr>
+<tr><td>C0</td><td class="n">18</td><td class="n">35%</td><td class="n">69%</td><td class="n">8%</td><td class="n">35%</td><td class="n">18%</td><td class="n">97%</td><td class="n">29%</td><td class="n">52만</td></tr>
+<tr><td>C1</td><td class="n">18</td><td class="n">29%</td><td class="n">69%</td><td class="n">6%</td><td class="n">0%</td><td class="n">100%</td><td class="n">99%</td><td class="n">16%</td><td class="n">71만</td></tr>
+<tr><td>C2</td><td class="n">18</td><td class="n">5%</td><td class="n">74%</td><td class="n">15%</td><td class="n">0%</td><td class="n">100%</td><td class="n">98%</td><td class="n">11%</td><td class="n">45만</td></tr>
+<tr class="best"><td>C3</td><td class="n">27</td><td class="n">0%</td><td class="n">0%</td><td class="n">100%</td><td class="n">0%</td><td class="n">100%</td><td class="n">98%</td><td class="n">34%</td><td class="n">54만</td></tr>
+<tr><td>C4</td><td class="n">18</td><td class="n">0%</td><td class="n">0%</td><td class="n">100%</td><td class="n">0%</td><td class="n">100%</td><td class="n">100%</td><td class="n">23%</td><td class="n">43만</td></tr>
+<tr><td>N5</td><td class="n">27</td><td class="n">2%</td><td class="n">0%</td><td class="n">100%</td><td class="n">0%</td><td class="n">100%</td><td class="n">100%</td><td class="n">38%</td><td class="n">52만</td></tr>
+<tr><td>N7</td><td class="n">43</td><td class="n">10%</td><td class="n">1%</td><td class="n">99%</td><td class="n">0%</td><td class="n">100%</td><td class="n">100%</td><td class="n">33%</td><td class="n">104만</td></tr>
+</tbody></table></div>
+<ul>
+<li><b>닫는 말만 바꿔도(C1) 정해진 듯 닫기가 사라집니다.</b> 그러나 발언은 여전히 바꿔 달라는 협상입니다(변경 요청 69%).</li>
+<li><b>발언의 요청까지 바꿔야(C3) 토론이 확인할 것을 드러냅니다.</b> 변경 요청 0%, 확인 요청 100%이고, 반박·제한 비율은 그대로라 토론이 맥없이 동의로 흐르지 않습니다.</li>
+<li><b>대가: 되풀이가 늘어납니다</b>(C2 11% → C3 34%). "어떻게 적용하는지 밝혀 달라"는 요청끼리 말이 비슷해집니다. 쉬운 말 요약을 더한 C4는 되풀이가 23%로 조금 줄었습니다.</li>
+<li>N 조건은 C3 위에 얹었기 때문에 목적 수치가 C3와 같게 유지됩니다. 새 쟁점을 찾게 해도 원래 토론의 목적은 흐려지지 않았습니다.</li>
+</ul>
+<div class="note"><small>첫 시도(크레딧이 처음 떨어지기 전, 부분 실행 47개 쟁점)에서 제가 조건을 가린 채 0~2점으로 매긴 결과도 같은 방향이었습니다: 목적이 분명함 D 0.44 → C3 2.0, 사용자가 다시 설명할 수 있음 1.0 → 1.88, 협상 정도 1.83 → 0.12. 조건을 설계한 사람이 매긴 점수라 약한 근거로만 봅니다.</small></div>
+
+<h2 id="new-issues">사회자가 새 쟁점을 찾는가</h2>
+<p>저장된 데모 6회와 C0~C4 30회에서 사회자 메모는 <b>하나도 없었습니다.</b> 사회자는 이미 1단계가 찾은 조항 목록(월세 17개, 장려금 10개)을 받고 있었지만, 프롬프트가 "issues에 없던 조항이 새로 부딪히면"이라고만 해서 보지 않았습니다. 발언 쪽 프롬프트도 "다른 조항으로 화제를 옮기지 않는다"고 막고 있었습니다.</p>
+<div class="bars" id="bars" role="img" aria-label="조건별 회당 새 쟁점 메모 수"></div>
+<div class="scroll"><table class="stack">
+<thead><tr><th>조건</th><th class="n">실행</th><th class="n">회당 메모</th><th class="n">메모 있는 실행</th><th class="n">발언과 겹침</th><th class="n">원래 쟁점과 중복</th><th class="n">메모 토론</th><th class="n">사회자가 닫음</th><th class="n">토큰 중앙값</th></tr></thead>
+<tbody>
+<tr><td>C0~C4</td><td class="n">33</td><td class="n">0</td><td class="n">0</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="n">43만~71만</td></tr>
+<tr><td>N1</td><td class="n">6</td><td class="n">0.83</td><td class="n">4</td><td class="n">80%</td><td class="n">0%</td><td class="n">—</td><td class="n">—</td><td class="n">48만</td></tr>
+<tr><td>N2</td><td class="n">6</td><td class="n">1.00</td><td class="n">4</td><td class="n">100%</td><td class="n">0%</td><td class="n">—</td><td class="n">—</td><td class="n">55만</td></tr>
+<tr><td>N3</td><td class="n">9</td><td class="n">1.33</td><td class="n">7</td><td class="n">92%</td><td class="n">0%</td><td class="n">—</td><td class="n">—</td><td class="n">40만</td></tr>
+<tr><td>N4</td><td class="n">6</td><td class="n">0.83</td><td class="n">3</td><td class="n">60%</td><td class="n">0%</td><td class="n">5</td><td class="n">5/5</td><td class="n">58만</td></tr>
+<tr class="best"><td>N5</td><td class="n">9</td><td class="n">2.00</td><td class="n">8</td><td class="n">78%</td><td class="n">6%</td><td class="n">—</td><td class="n">—</td><td class="n">52만</td></tr>
+<tr><td>N6</td><td class="n">9</td><td class="n">1.44</td><td class="n">7</td><td class="n">69%</td><td class="n">8%</td><td class="n">—</td><td class="n">—</td><td class="n">49만</td></tr>
+<tr><td>N7</td><td class="n">8</td><td class="n">2.38</td><td class="n">7</td><td class="n">84%</td><td class="n">11%</td><td class="n">19</td><td class="n">19/19</td><td class="n">104만</td></tr>
+<tr><td>N8</td><td class="n">3</td><td class="n">2.33</td><td class="n">3</td><td class="n">100%</td><td class="n">0%</td><td class="n">7</td><td class="n">7/7</td><td class="n">79만</td></tr>
+</tbody></table></div>
+<p><small>발언과 겹침: 메모의 쟁점·인용과 직전 두 발언이 낱말 앞 두 글자 기준으로 30% 이상 겹친 비율(거친 대리 지표). 원래 쟁점과 중복: 메모 인용이 원래 쟁점 3개의 인용과 60% 이상 겹친 비율. 메모 토론: N4/N7/N8에서 메모를 토론에 넣었을 때 생긴 쟁점 토론 수.</small></p>
+<ul>
+<li><b>가장 효과가 큰 한 줄은 N5의 "닫을 때 발언 전체를 다시 읽기"입니다.</b> 비용은 C3와 비슷한데 9회 중 8회에서 메모가 나왔고, 회당 2.0개입니다.</li>
+<li><b>억지스럽지 않은가:</b> 모든 메모가 문서 원문 인용(서버 검사 통과)을 달고 있고, 이유 첫머리에 어느 역할이 어떤 말을 했는지 밝힙니다(N2 이후 100%). 메모를 실제 토론에 넣으면 26개 모두 사회자가 3~4발언 만에 닫았고, 반박·제한이 매번 나왔으며, 사용자 역할이 매번 발언했습니다. 토론할 거리가 없는 억지 쟁점이었다면 같은 말이 되풀이되다 발언 상한에 걸렸을 것입니다.</li>
+<li><b>찾은 쟁점이 실행마다 다르지 않고 모입니다.</b> 월세 공고에서는 주소·임대차 변경 신고 의무(13회), 이의신청 10일·1회 제한(5회), 국토부 청년월세 중복 선정 시 전액 환수(5회)가, 장려금에서는 성과 감액과 기준금액 보장의 관계(9회), 학위논문 연구 학생 최대 1년(9회)이 반복해서 나왔습니다. 문서에 실제로 있는 충돌이라는 신호입니다.</li>
+<li><b>약한 점:</b> N6(제외 이유 뒤집기)은 오히려 줄었고 중복이 늘었습니다. N7은 원래 쟁점과 같은 조항을 다른 각도로 메모한 경우가 11%입니다(정원·미달 조항). 연쇄(N8)는 3회 중 1회만 메모가 다시 메모를 낳았습니다.</li>
+</ul>
+
+<h3>원래 쟁점 밖에서 찾은 조항</h3>
+<div class="two">
+<div><b>서울시 청년월세지원 (17개 조항)</b>
+<table><thead><tr><th>조항</th><th class="n">찾은 횟수</th></tr></thead><tbody id="rent"></tbody></table></div>
+<div><b>이공계 연구생활장려금 (8개 조항)</b>
+<table><thead><tr><th>조항</th><th class="n">찾은 횟수</th></tr></thead><tbody id="stipend"></tbody></table></div>
+</div>
+
+<h2 id="examples">실제 메모 몇 개</h2>
+<div class="note"><b>국토교통부 지원에 뒤늦게 선정되면 서울시 지원금 전액을 환수하는 규정</b> <small>월세, 일반 1인 청년, N3, 6쪽</small><br>일반 1인 청년은 중복 수혜 기간만 제외하고 잔여 지원을 이어가길 요구했지만, 국토교통부 지원에 뒤늦게 선정되면 이미 받은 서울시 지원금 전액을 환수할 수 있어 손실 범위가 더 커져요.<br><small>원래 쟁점(지급 중지와 잔여금 소멸)을 토론하다 발언이 중복 수혜를 꺼내자, 같은 문서의 다른 쪽에 있는 더 큰 손실을 짚었습니다.</small></div>
+<div class="note"><b>대학 감액에 대한 학생의 직접 이의신청 절차와 통지 방식이 빠져 있어요</b> <small>장려금, 이공계 대학원생, N3, 23쪽</small><br>사업 관리 기관은 감액 사유와 학생별 영향을 알리더라도 문서에 없는 별도 이의 절차는 확정할 수 없다고 했어요. 대학 감액 조항과 별도로 대학에는 이의신청 기간이 정해져 있지만 학생에게는 직접 절차가 없어요.</div>
+<div class="note"><b>한부모가족 증명서 누락이 별도 유형 신청 기회를 막는 구조</b> <small>월세, 청년 한부모, N7, 9쪽</small><br>청년 한부모가 한부모가족 증명서의 단순 누락만으로 별도 정원 신청 기회와 최대 12개월 지원을 잃을 수 있다고 말했어요. 현재 쟁점은 모든 필수 서류의 누락을 다루지만, 한부모 유형의 추가서류 제출은 따로 걸려요.</div>
+<div class="note warn"><b>경계 사례: 일반 1인 가구의 고정 정원 12,000명과 미달 유형의 추가 선정</b> <small>월세, 청년 한부모, N5</small><br>발언에서 실제로 나온 말이지만 원래 쟁점과 같은 정원 조항을 다른 각도로 다시 메모한 것입니다. 중복 검사가 같은 인용만 막고 같은 조항의 다른 문장은 막지 못합니다.</div>
+
+<h2 id="screens">지금 화면에서 보이는 모습</h2>
+<p>화면은 바꾸지 않았습니다. 사회자의 닫는 말과 쟁점 메모는 원래 있는 말풍선과 "사회자의 쟁점 메모" 영역에 그대로 나옵니다.</p>
+<div class="two">
+<figure><img src="img/before-close.jpg" alt="데모 토론의 쟁점 닫기 화면"><figcaption>지금 데모 토론: 사회자가 "…확인되어 이 쟁점을 닫아요"처럼 역할끼리의 동의를 정해진 정책처럼 전합니다. C3에서는 같은 자리에 "부모 소득 적용으로 탈락할 수 있으므로, 본인 소득으로 인정할 수 있는지와 필요한 자료를 공고에서 확인해야 해요"가 나옵니다.</figcaption></figure>
+<figure><img src="img/note-in-chat.jpg" alt="토론 중 사회자 메모"><figcaption>N5: 토론 흐름 안에 "쟁점 메모 · …" 말풍선이 생기고 아래 메모로 이어집니다. 지금 화면 구조 그대로입니다.</figcaption></figure>
+<figure><img src="img/note-cards.jpg" alt="사회자의 쟁점 메모 카드"><figcaption>"사회자의 쟁점 메모" 영역. 실행 중이면 사용자가 골라 토론에 넣을 수 있습니다.</figcaption></figure>
+</div>
+
+<h2 id="limits">한계</h2>
+<ul>
+<li><b>API 크레딧이 두 번 떨어졌습니다.</b> 처음에는 조건마다 부분 실행만 남았고(위 가린 채점이 그 자료), 충전 뒤 105회를 계획해 89회를 끝냈습니다. N3·N5·N6·N7의 장려금 2회차와 N8 장려금 3회가 빠졌습니다.</li>
+<li><b>모델 판정은 실행하지 못했습니다.</b> 메모가 자연스러운지 가려서 매기는 스크립트(<code>notes.py --judge</code>)와 토론 판정(<code>judge.py</code>)은 준비되어 있지만 크레딧이 없어 돌리지 못했습니다. 위의 자연스러움 판단은 규칙 지표, 메모 토론 결과, 제가 메모를 읽은 결과입니다.</li>
+<li>설정마다 1~2회라 차이가 작은 조건(N2와 N3, N5와 N6)은 우연일 수 있습니다. 조건 사이의 큰 차이(0개 대 2개, 변경 요청 69% 대 0%)만 믿을 만합니다.</li>
+<li>"발언과 겹침"은 한국어 조사 때문에 앞 두 글자로 비교한 거친 지표입니다. 실제로 읽어 보면 30% 아래로 나온 메모도 대부분 직전 발언에서 나온 것이었습니다.</li>
+<li>사람 사용자가 실제로 정책을 더 잘 이해했는지는 측정하지 않았습니다. 사용자 연구가 필요합니다.</li>
+<li>처음에는 화면도 고쳐 보았습니다(4쪽 머리말에 토론 목적, 쟁점마다 "잃을 수 있는 것 / 확인할 것", 쟁점을 닫을 때 "드러난 것" 카드). 화면은 바꾸지 않기로 해서 모두 되돌렸고, 화면만 고치면 프롬프트가 "확인되어 닫아요"라고 써서 안내와 어긋난다는 점만 기록으로 남깁니다.</li>
+</ul>
+
+<h2 id="next">다음 할 일</h2>
+<ol>
+<li><code>prompts/moderator.md</code>와 <code>prompts/debate.md</code>에 C3 + N5를 반영합니다. 실험 코드의 문구를 그대로 옮기면 됩니다.</li>
+<li>쟁점 메모 중복 검사를 인용 문장 단위에서 1단계 조항 id 단위로 넓혀, 같은 조항의 다른 문장을 다시 메모하지 않게 합니다.</li>
+<li>C3에서 늘어난 되풀이(34%)를 줄이도록, 같은 쟁점 안에서 확인 요청이 겹치면 사회자가 닫게 합니다.</li>
+<li>크레딧을 채운 뒤 빠진 16회와 모델 판정 두 가지를 돌립니다.</li>
+</ol>
+
+<h2 id="repro">VS Code 터미널에서 재현</h2>
+<p>저장소 루트(<code>PolicyLens</code>)에서 실행합니다. 실행 하나가 데이터베이스 복사본을 <code>PILOT_TMP</code>에 만들고 결과를 <code>data/purpose_study/runs/</code>에 씁니다.</p>
+<button class="copy" data-t="cmd">복사</button>
+<pre id="cmd">$env:PILOT_TMP = "$env:TEMP"
+.venv\Scripts\python.exe -X utf8 data\purpose_study\run.py rent-0 N5 1
+.venv\Scripts\python.exe -X utf8 data\purpose_study\analyze.py
+.venv\Scripts\python.exe -X utf8 data\purpose_study\notes.py
+.venv\Scripts\python.exe -X utf8 data\purpose_study\notes.py --judge
+.venv\Scripts\python.exe -X utf8 data\purpose_study\load_ui.py $env:TEMP\ui.sqlite3
+.venv\Scripts\python.exe -X utf8 data\purpose_study\serve.py $env:TEMP\ui.sqlite3 8765</pre>
+<p>설정 이름은 <code>rent-0~2</code>, <code>stipend-0~2</code>(문서-사용자 역할 번호), 조건은 <code>C0~C4</code>, <code>N1~N8</code>입니다. 화면은 <code>http://127.0.0.1:8765/purpose-study/&lt;id&gt;/</code>로 엽니다(id는 <code>ui_ids.json</code>).</p>
+
+<footer>2026-12-04 · gpt-5.6-luna · 완료 실행 89회 + 데모 6회 · 원본: data/purpose_study (runs, metrics.json, notes.json)</footer>
+</div>
+<script>
+{
+const bars=[['C0~C4',0],['N1',.83],['N2',1],['N3',1.33],['N4',.83],['N5',2],['N6',1.44],['N7',2.38],['N8',2.33]];
+document.getElementById('bars').innerHTML=bars.map(([k,v])=>`<div class="bar"><span>${k}</span><i class="${v?'':'zero'}" style="${v?`width:${v/2.5*100}%`:''}"></i><em>${v.toFixed(2)}</em></div>`).join('');
+const rent=[['주소·임대차 변경 신고와 지급 중지의 적용 범위 (11쪽)',16],['이의신청 10일·1회 제한과 서류 보완 (10쪽)',6],['국토부 청년월세 중복 선정 시 서울시 지원금 전액 환수 (6쪽)',6],['실제 지원액이 월세·바우처에 따라 줄어듦 (2쪽)',4],['중위소득 경계와 한부모 유형 기회 (5쪽)',4],['착오·부정 신청의 취소·환수와 잔여금 소멸 (12쪽)',4],['한부모 추가 서류 누락과 별도 유형 기회 (7·9쪽)',2],['일반 1인 정원·미달분 추가 선정 (2·9쪽)',6],['그 밖에 한 번씩 (확정일자 대체 증빙, 피부양자 판정 이의 자료 등)',4]];
+const stip=[['성과 감액과 월별 기준금액 보장의 관계 (26쪽)',9],['학위논문 연구 학생 최대 1년 지원 (10쪽)',9],['감액 때도 부족분을 정부가 전액 지원하는지 (11쪽)',5],['대학계정 예비재원이 학생 지급을 지키는지 (14쪽)',5],['학생의 직접 이의신청 절차 부재 (23쪽)',3],['3개월 넘긴 미지급분 소급 불가 (26쪽)',2],['대여·상환제와 교원 제재 범위 (29쪽)',1],['대학별 전일제 판단 기준과 시점 (10쪽)',1]];
+const row=([a,b])=>`<tr><td>${a}</td><td class="n">${b}</td></tr>`;
+document.getElementById('rent').innerHTML=rent.map(row).join('');
+document.getElementById('stipend').innerHTML=stip.map(row).join('');
+for(const b of document.querySelectorAll('.copy'))b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(document.getElementById(b.dataset.t).textContent);b.textContent='복사했어요'}catch(e){b.textContent='복사 안 됨'}});
+}
+</script>
+</body>
+</html>

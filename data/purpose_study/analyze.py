@@ -53,11 +53,23 @@ def issues_of(run):
     return issues
 
 
+def words(text):
+    return {w for w in re.findall(r'[가-힣A-Za-z0-9]{2,}', text)}
+
+
+def repeats(item, earlier):
+    # A request that shares most of its words with an earlier request on the same issue says the same thing again.
+    mine = words(item['request'])
+    return any(len(mine & words(e['request'])) / max(len(mine), 1) >= 0.5 for e in earlier)
+
+
 def measure(run):
     user, roles = run['selected_role'], run['roles']
     rows = []
     for issue_id, issue in issues_of(run).items():
         statements = [step for _, step in issue['statements']]
+        if not issue['close'] and len(statements) < 10:
+            continue  # Unfinished: the run stopped mid-issue (credits ran out), so it says nothing about how the issue ends.
         questions = [s['moderator']['next'][0]['question'] for s in statements if s['moderator']['next'][0]['question']]
         to_user = [s for s in statements[1:] if s['role'] == user]
         items = [s['result']['items'][0] for s in statements]
@@ -76,6 +88,11 @@ def measure(run):
             'summary_purpose': bool(PURPOSE.search(summary)),
             'close_reason': reason, 'close_summary': summary,
             'responses': [i['response'] for i in items],
+            # Debate quality: did replies push back, and did a speaker say again what was already said on this issue?
+            'pushback': sum(i['response'] in ('제한', '반박') for i in items[1:]),
+            'replies': len(items) - 1,
+            'repeat': sum(repeats(items[n], items[:n]) for n in range(1, len(items))),
+            'cites_source': sum(bool(i.get('evidence')) for i in items),
         })
     final = next((s for s in run['steps'] if s['stage'] == 'final'), None)
     tokens = sum(c.get('tokens') or 0 for c in run.get('calls', []))
@@ -106,6 +123,8 @@ def summarize(measured):
             'others_only_pairs_per_issue': round(statistics.mean(r['others_only_pairs'] for r in rows), 2),
             'close_settled_rate': round(sum(r['close_settled'] for r in closed) / len(closed), 2) if closed else None,
             'close_purpose_rate': round(sum(r['close_purpose'] for r in closed) / len(closed), 2) if closed else None,
+            'pushback_rate': rate(rows, 'pushback', 'replies'),
+            'repeat_rate': rate(rows, 'repeat', 'replies'),
             'final_items': [m['final_items'] for m in runs],
             'tokens_median': statistics.median([m['tokens'] for m in runs]) if runs[0]['tokens'] else None,
             'calls_median': statistics.median([m['calls'] for m in runs]) if runs[0]['calls'] else None,

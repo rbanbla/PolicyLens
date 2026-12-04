@@ -1,0 +1,52 @@
+{
+ "C0": {
+  "n": 6,
+  "loss": 1.17,
+  "reading": 1.17,
+  "check": 1.17,
+  "negotiation": 1.83,
+  "false_settlement": 0.83,
+  "purpose_clear": 0.17,
+  "understand": 1.17
+ },
+ "C1": {
+  "n": 7,
+  "loss": 1.57,
+  "reading": 1.43,
+  "check": 1.86,
+  "negotiation": 1.29,
+  "false_settlement": 0,
+  "purpose_clear": 1.86,
+  "understand": 1.43
+ },
+ "C2": {
+  "n": 8,
+  "loss": 1.62,
+  "reading": 1.38,
+  "check": 2,
+  "negotiation": 1,
+  "false_settlement": 0,
+  "purpose_clear": 2,
+  "understand": 1.5
+ },
+ "C3": {
+  "n": 8,
+  "loss": 1.75,
+  "reading": 1.88,
+  "check": 2,
+  "negotiation": 0.12,
+  "false_settlement": 0,
+  "purpose_clear": 2,
+  "understand": 1.88
+ },
+ "D": {
+  "n": 18,
+  "loss": 1.5,
+  "reading": 1.06,
+  "check": 1,
+  "negotiation": 1.83,
+  "false_settlement": 0.78,
+  "purpose_clear": 0.44,
+  "understand": 1
+ }
+}

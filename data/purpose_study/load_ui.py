@@ -30,13 +30,14 @@ for doc in ('rent', 'stipend'):
     runs = [(f'{doc}-{role}-D', role, entry['steps'], []) for role, entry in enumerate(saved['roles']) if entry]
     for path in sorted((OUT / 'runs').glob(f'{doc}-*.json')):
         data = json.loads(path.read_text(encoding='utf-8'))
-        if data['complete']:
+        # Runs that debated their notes refer to note ids of the study database, which a fresh copy does not keep.
+        if data['complete'] and not any(n.get('added') for n in data['notes']):
             runs.append((path.stem, data['selected_role'], data['steps'], data['notes']))
     for name, role, steps, notes in runs:
         run = create_run('purpose-study', saved['title'], saved['pages'])
         run.analysis, run.personas, run.selected_role, run.steps, run.title = saved['analysis'], saved['personas'], role, steps, f'{saved["title"]} [{name}]'[:200]
         run.save()
-        IssueNote.objects.bulk_create([IssueNote(run=run, step=n['step'], during=n['during'], issue=n['issue'], reason=n['reason'], page=1, quote='') for n in notes])
+        IssueNote.objects.bulk_create([IssueNote(run=run, step=n['step'], during=n['during'], issue=n['issue'], reason=n['reason'], page=n.get('page', 1), quote=n.get('quote', '')) for n in notes])
         ids[name] = run.pk
 print(json.dumps(ids, indent=1))
 (OUT / 'ui_ids.json').write_text(json.dumps(ids, indent=1), encoding='utf-8')
