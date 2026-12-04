@@ -10,7 +10,7 @@ import time
 import zlib
 
 DELAY = 0.8  # Seconds per call, so typing indicators and message animations show as they would.
-ROLES = [('정책 수혜자', 'explicit', '취업 준비생'), ('집행 기관', 'explicit', '행정 사무원'), ('비용 부담자', 'implied', '경영자')]
+ROLES = [('청년', 'explicit', '청년 구직자'), ('국토교통부', 'explicit', '행정 사무원'), ('비용 부담자', 'implied', '경영자')]
 SIGNALS = ['모호성', '재량 집중', '부담 전가']
 PRIORITIES = ['높음', '중간', '낮음']
 RESPONSES = ['반박', '제한', '수용']
@@ -46,12 +46,12 @@ def analysis(data):
               'red_line': f'{name}에게 알리지 않고 기준을 바꾸는 것은 받아들이기 어려워요.',
               'impact': f'{"추론: " if basis == "implied" else ""}{name}의 일정과 비용이 이 조항에 따라 달라져요.',
               'why_distinct': f'{name} 쪽은 같은 조항에서 다른 것을 얻고 잃어요.', 'citation': cites[index],
-              'persona': {'age_group': '30대 초반', 'sex': '여자', 'occupation': occupation, 'education': '4년제 대학교', 'marital_status': '미혼',
+              'persona': {'age_group': '20대 후반' if name == '청년' else '30대 초반', 'sex': '여자', 'occupation': occupation, 'education': '4년제 대학교', 'marital_status': '미혼',
                           'profile': '더미 데이터: 화면 확인용으로 지어낸 인물이에요.', 'value': '더미 데이터: 일정을 미리 아는 것을 무겁게 봐요.'}}
              for index, (name, basis, occupation) in enumerate(ROLES)]
     return {'document_type': '정책 안내문', 'policy_field': '청년', 'purpose': '더미 데이터: 정책의 목적 요약이에요.',
             'applies_to': '청년과 관련 기관', 'summary': '더미 데이터예요. 실제 모델이 아니라 화면 확인용으로 만든 요약이에요.',
-            'status': 'ok', 'selection_note': '더미 데이터: 수혜자, 집행자, 부담자를 골랐어요.', 'other_stakeholders': ['지역 주민'], 'roles': roles}
+            'status': 'ok', 'selection_note': '더미 데이터: 청년, 국토교통부, 이해가 부딪히는 비용 부담자를 골랐어요.', 'other_stakeholders': [], 'roles': roles}
 
 
 def issues(data):
@@ -62,7 +62,7 @@ def issues(data):
         low = [roles[-1]['index']] if number == 2 and len(roles) == 3 else []  # One mark so the tag shows.
         items.append({'issue': f'더미 쟁점 {number + 1}: 기준이 문서에 비어 있어요', 'signal': SIGNALS[number], 'priority': PRIORITIES[number],
                       'reason': '조항이 기준을 정하지 않아요. 누가 정하느냐에 따라 결과가 달라져요.',
-                      'contested': '수혜자는 넓게 읽고, 집행 기관은 좁게 읽어요. 좁게 읽으면 수혜자가 빠질 수 있어요.',
+                      'contested': '청년은 넓게 읽고, 국토교통부는 좁게 읽어요. 좁게 읽으면 청년이 대상에서 빠질 수 있어요.',
                       'question': '세부 기준은 언제 누가 정하나요?', 'low_relevance': low, 'search_terms': ['청년월세', '중복 지원'], 'citation': cites[number], 'clause_id': f'c{number + 1}',
                       'positions': [{'role': role['index'], 'stance': f'이 조항은 {role["name"]}의 목표에 직접 닿지 않아요.' if role['index'] in low
                                      else f'{role["name"]} 입장에서 이 문구를 제게 맞게 읽어 주길 요구해요.'} for role in roles]})
@@ -122,7 +122,7 @@ def baseline(data):
     # The single prompt fills the same fields as the final step, so the comparison screen shows both sides alike.
     return {'items': [{'issue': f'더미 단일 답변 {number + 1}: 기준이 문서에 없어요', 'reason': '더미 데이터예요. 문서가 세부 기준을 정하지 않았어요.',
                        'page': cite['page'], 'quote': cite['quote'], 'impact': '신청 전에 기준을 확인해야 해요.', 'phrase': cite['quote'][:12].strip(),
-                       'my_reading': '이 표현은 넓은 범위를 뜻해요. 그러면 지원 대상이 돼요.', 'other_role': '집행 기관',
+                       'my_reading': '이 표현은 넓은 범위를 뜻해요. 그러면 지원 대상이 돼요.', 'other_role': '국토교통부',
                        'other_reading': '이 표현은 좁은 범위를 뜻해요. 그러면 지원에서 빠질 수 있어요.', 'check': '공고문에서 세부 기준을 확인하세요.',
                        'question': '세부 기준은 언제 공개되나요?', 'uncertainty': '세부 기준이 문서에 없어요.'}
                       for number, cite in enumerate(quotes(pages_of(data), 2))]}
