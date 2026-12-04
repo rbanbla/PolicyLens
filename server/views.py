@@ -289,7 +289,9 @@ def compare_page(request, run, error='', status=200):
                           {'label': 'B' if label == 'A' else 'A', 'source': _('단일 프롬프트'), 'text': baseline_text(run)}],
                          key=lambda result: result['label'])
     return render(request, 'compare.html', {'run': run, 'results': results, 'form_error': error,
-                  'rated': 'preferred' in run.evaluation, 'step_number': 6, 'demo': request.session.get('demo', False)}, status=status)
+                  'rated': 'preferred' in run.evaluation, 'step_number': 6, 'demo': request.session.get('demo', False),
+                  'my_avatar': cast_for(run)[run.selected_role] if run.selected_role is not None else '',
+                  'selected': run.analysis['roles'][run.selected_role]['name'] if run.selected_role is not None else ''}, status=status)
 
 
 @require_GET

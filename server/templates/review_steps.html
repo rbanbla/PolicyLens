@@ -1,7 +1,11 @@
 {% load i18n %}{% for step in display_steps %}{% if step.phase != 'discussion' %}{% if all_steps or step.phase == phase %}
+{% if step.capped %}<div class="issue-outcome is-capped" id="s{{ step.number }}-capped" data-phase="{{ step.phase }}">
+<span class="eyebrow">{% blocktranslate with number=step.capped.number|stringformat:'02d' %}쟁점 {{ number }} · 발언 상한{% endblocktranslate %}</span>
+<p>{% trans '발언이 상한에 닿아 사회자가 정리하지 못하고 넘어갔어요. 이 쟁점은 주의 조항에서 내 입장으로 다시 정리해요.' %}</p>
+</div>{% endif %}
 {% if step.issue_changed %}<div class="issue-divider" id="s{{ step.number }}-divider" data-phase="{{ step.phase }}">{% blocktranslate with number=step.issue.number|stringformat:'02d' %}쟁점 {{ number }}{% endblocktranslate %} · {{ step.issue.issue }}</div>{% endif %}
 {% if step.stage == 'debate' or step.stage == 'issue_close' %}{% if step.moderator.next.0.question or step.moderator.new_issues or step.notes %}<div class="chat-message is-moderator" id="s{{ step.number }}-moderator" data-phase="{{ step.phase }}">
-<span class="avatar">P</span>
+<span class="avatar policy-avatar" aria-hidden="true"><span class="brand-icon">p<span>l</span></span></span>
 <div>
 <div class="speaker">PolicyLens<small>{% trans '사회자' %}</small>
 </div>
@@ -62,7 +66,7 @@
 <p>{{ item.uncertainty }}</p>
 </details>
 {% else %}
-<span class="avatar role-{{ step.role }}">{{ step.speaker|first }}</span>
+<span class="avatar role-{{ step.role }}">{% if step.avatar %}<img src="{{ step.avatar }}" alt="">{% else %}{{ step.speaker|first }}{% endif %}</span>
 <div>
 <div class="speaker">{{ step.speaker }}{% if step.is_self %}<span class="self-tag">{% trans '내 입장' %}</span>{% endif %}<small>{{ step.label }}</small>
 </div>
@@ -96,8 +100,13 @@
 {% endif %}
 {% if item.references %}<div class="message-references">{% for ref in item.references %}<a href="?page={{ ref.page }}#{{ ref.id }}">{% if ref.speaker %}{% trans '연결된 입장' %} · {{ ref.speaker }}{% elif ref.note %}{% trans '메모' %}{% else %}{% trans '쟁점' %}{% endif %} ↗</a>{% endfor %}</div>{% endif %}
 </article>
-{% empty %}{% if not step.skipped %}<div class="chat-message is-moderator" id="s{{ step.number }}-empty" data-phase="{{ step.phase }}">
-<span class="avatar">{{ step.speaker|first }}</span>
+{% empty %}{% if step.closed_issue and step.moderator.by != 'user' %}<div class="issue-outcome" id="s{{ step.number }}-empty" data-phase="{{ step.phase }}">
+<span class="eyebrow">{% blocktranslate with number=step.closed_issue.number|stringformat:'02d' %}쟁점 {{ number }}에서 드러난 것{% endblocktranslate %}</span>
+<p>{{ step.result.summary }}</p>
+{% if step.moderator.question %}<p class="outcome-why">{{ step.moderator.question }}</p>{% endif %}
+<small>{% trans '역할끼리의 동의는 정책이 정해진 것이 아니에요. 주의 조항에서 내 입장으로 다시 정리해요.' %}</small>
+</div>{% elif not step.skipped %}<div class="chat-message is-moderator" id="s{{ step.number }}-empty" data-phase="{{ step.phase }}">
+<span class="avatar policy-avatar" aria-hidden="true"><span class="brand-icon">p<span>l</span></span></span>
 <div>
 <div class="speaker">{{ step.speaker }}</div>
 <div class="bubble">

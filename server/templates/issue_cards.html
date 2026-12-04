@@ -26,9 +26,8 @@
 <p>{{ item.question }}</p>
 </details>
 </article>{% empty %}<div class="empty-issues">
-<span>✧</span>
-<p>{% trans '대화가 모이면 쟁점이 정리돼요.' %}</p>
-<small>{% trans '내 입장과 다른 입장이 만나는 부분을 살펴볼게요.' %}</small>
+<p>{% trans '아직 정리된 쟁점이 없어요' %}</p>
+<small>{% trans '역할마다 해석이 갈리는 조항을 찾으면 여기에 정리해요' %}</small>
 </div>{% endfor %}
 {% if issues.excluded %}<details class="source excluded">
 <summary>{% trans '쟁점에서 제외한 내용' %} <small>{{ issues.excluded|length }}</small></summary>{% for note in issues.excluded %}<p>{{ note }}</p>{% endfor %}</details>{% endif %}

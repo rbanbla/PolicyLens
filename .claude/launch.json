@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "purpose-study-ui",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": ["-X", "utf8", "data/purpose_study/serve.py", "C:/Users/kkssw/AppData/Local/Temp/claude/5bfbc07d055cacae/4de47909-2e21-4327-8584-47165998451f/scratchpad/ui.sqlite3", "8765"],
+      "port": 8765
+    }
+  ]
+}

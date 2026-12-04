@@ -2,6 +2,7 @@ import re
 
 from django.utils.translation import gettext as _, gettext_noop
 
+from ..avatars import cast_for
 from .memory.context import added_issues, all_issues, issue_of, numbered_steps, opener, pending_issue
 from .planning import MIN_BEFORE_SKIP, next_phase, next_stage, phase_of
 
@@ -53,6 +54,12 @@ def issue_notes(run):
             for note in run.notes.order_by('pk')]
 
 
+def clause_loss(steps, issue):
+    # Who loses what on the clause, as the issues step wrote it for the candidate the issue was picked from.
+    clauses = [clause for step in steps if step['stage'] == 'issues' for clause in step['result'].get('clauses', [])]
+    return next((clause['loses'] for clause in clauses if clause['id'] == issue.get('clause_id')), '')
+
+
 def current_issue(run):
     steps = numbered_steps(run.steps)
     issues = numbered_issues(steps + added_issues(run))
@@ -64,7 +71,7 @@ def current_issue(run):
     if pending:
         # The user may move on once the issue has had enough statements; the last issue then ends the debate.
         # A played-back demo run cannot be skipped, so it shows no skip bar.
-        return {**issues[pending['id']], 'can_skip': said >= MIN_BEFORE_SKIP and next_stage(run.steps) == 'debate' and not run.demo,
+        return {**issues[pending['id']], 'loses': clause_loss(steps, issues[pending['id']]), 'can_skip': said >= MIN_BEFORE_SKIP and next_stage(run.steps) == 'debate' and not run.demo,
                 'remaining': 0 if run.demo else max(MIN_BEFORE_SKIP - said, 0), 'is_last': pending['id'] == list(issues)[-1]}
     debate = [step for step in steps if step['stage'] == 'debate' and 'moderator' in step]
     return issues[issue_of(debate[-1])] if debate else None
@@ -79,10 +86,15 @@ def display_steps(run):
     issues = numbered_issues(steps + added_issues(run))
     notes = issue_notes(run)
     opened, previous, known = set(), None, known_evidence(steps)
+    closed = {step['moderator']['closed'] for step in steps if step['stage'] == 'issue_close'}
     for index, step in enumerate(steps):
         step['notes'] = [note for note in notes if note['step'] == index + 1]
         role, stage = step['role'], step['stage']
         issue = issue_of(step) if stage == 'debate' and 'moderator' in step else None
+        if stage == 'issue_close':
+            step['closed_issue'] = issues.get(step['moderator']['closed'])
+        if previous and previous not in closed and ((issue and issue != previous) or stage == 'close'):
+            step['capped'] = issues.get(previous)  # The issue reached the statement limit; no closing step says what came out.
         step.update(label=step_label(run, stage, role), number=index + 1,
                     speaker=speaker_name(run, role),
                     is_self=role is not None and role == run.selected_role,
@@ -116,8 +128,10 @@ def progress(run):
             next_role = opener(issue, run.selected_role, len(run.analysis['roles']))
         next_label = step_label(run, stage, next_role)
         next_name = speaker_name(run, next_role)
+    avatars = cast_for(run)
     return {'cursor': len(run.steps), 'complete': is_complete(run), 'next_phase': next_phase(run.steps),
             'next_label': next_label, 'next_name': next_name,
+            'next_avatar': avatars[next_role] if next_role is not None and next_role < len(avatars) else '',
             'next_is_self': next_role is not None and next_role == run.selected_role,
             'error': run.error}
 

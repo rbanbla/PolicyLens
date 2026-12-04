@@ -24,6 +24,10 @@
   --card-line:#dce2ea;
   --mine:#dbe7ff;
   --mine-line:#93b4f5;
+  /* My chat bubble: a light tint of Naver green, with dark green text. */
+  --self:#e3f8eb;
+  --self-line:#a8e6c1;
+  --self-ink:#1d5c3a;
   --sans:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;
   --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace
 }
@@ -35,7 +39,6 @@ body {
   color:var(--navy);
   background:var(--ground);
   font:17px/1.65 var(--sans);
-  letter-spacing:-.02em;
   min-height:100vh
 }
 a {
@@ -87,12 +90,12 @@ h1 {
   font-size:42px;
   line-height:1.25;
   font-weight:800;
-  letter-spacing:-.05em
+  letter-spacing:-.02em
 }
 h2 {
   font-size:24px;
   line-height:1.4;
-  letter-spacing:-.04em
+  letter-spacing:-.01em
 }
 h3 {
   font-size:19px;
@@ -124,7 +127,6 @@ small,.subtle {
 .eyebrow {
   display:block;
   font-size:12px;
-  letter-spacing:.12em;
   font-weight:650;
   color:var(--label)
 }
@@ -217,7 +219,7 @@ small,.subtle {
   align-items:center;
   gap:12px;
   font-size:20px;
-  letter-spacing:-.04em;
+  letter-spacing:-.01em;
   font-weight:800
 }
 .brand-icon {
@@ -297,8 +299,7 @@ small,.subtle {
   border:1px solid var(--band-line);
   background:#fff;
   font-size:14px;
-  font-weight:600;
-  letter-spacing:-.02em
+  font-weight:600
 }
 .lang-switch::before {
   content:'';
@@ -345,7 +346,6 @@ small,.subtle {
 }
 .kicker {
   font:600 14px/1.4 var(--mono);
-  letter-spacing:.12em;
   color:var(--mint-dark)
 }
 .kicker.is-risk {
@@ -453,15 +453,10 @@ small,.subtle {
   fill:#dce7fd
 }
 .skyline .lights rect {
-  fill:#93c5fd;
-  animation:blink 2.6s ease-in-out infinite
-}
-.skyline .lights rect:nth-child(2n) {
-  animation-delay:-.9s
+  fill:#93c5fd
 }
 .skyline .lights rect:nth-child(3n) {
-  fill:var(--mint);
-  animation-delay:-1.7s
+  fill:var(--mint)
 }
 .flow-steps {
   list-style:none;
@@ -770,7 +765,6 @@ small,.subtle {
   font-size:14.5px;
   font-weight:500;
   line-height:1.6;
-  letter-spacing:-.01em;
   text-align:left;
   white-space:normal;
   box-shadow:0 14px 34px rgba(15,23,42,.18);
@@ -1200,7 +1194,7 @@ small,.subtle {
 }
 .role-title {
   font-size:23px;
-  letter-spacing:-.03em
+  letter-spacing:-.01em
 }
 .role-doc {
   font-size:16.5px;
@@ -1253,7 +1247,7 @@ small,.subtle {
   font-size:24px;
   line-height:1.4;
   font-weight:800;
-  letter-spacing:-.04em
+  letter-spacing:-.01em
 }
 .card-reason,.issue-card>p {
   font-size:17px;
@@ -1463,9 +1457,6 @@ small,.subtle {
   color:var(--label);
   background:#fff
 }
-.empty-issues>span {
-  font-size:25px
-}
 .empty-issues p {
   margin:6px 0;
   font-size:16px
@@ -1485,19 +1476,6 @@ small,.subtle {
 .add-note:disabled {
   cursor:default;
   opacity:.65
-}
-.chat-status-dot {
-  width:6px;
-  height:6px;
-  display:inline-block;
-  border-radius:50%;
-  background:#7da78f
-}
-.chat-room {
-  /* The chat keeps the earlier messenger look: its own type size and colours. */
-  font-size:15px;
-  letter-spacing:-.035em;
-  color:var(--ink)
 }
 /* Page 5 */
 .clause-index {
@@ -1551,7 +1529,7 @@ small,.subtle {
 .proposal-card h2 {
   font-size:28px;
   font-weight:800;
-  letter-spacing:-.045em
+  letter-spacing:-.01em
 }
 .proposal-reason {
   font-size:17px;
@@ -1717,9 +1695,7 @@ small,.subtle {
   stroke:var(--risk);
   stroke-width:2;
   stroke-linecap:round;
-  stroke-linejoin:round;
-  transform-origin:50% 80%;
-  animation:shake 2.6s ease-in-out infinite
+  stroke-linejoin:round
 }
 .impact span {
   font-size:14px;
@@ -1826,17 +1802,17 @@ small,.subtle {
   align-items:center;
   justify-content:center;
   flex-shrink:0;
-  background:#e6eefa;
+  background:#dbe7ff;
   color:#6589be;
   font-size:13px;
   font-weight:650
 }
 .role-1.avatar,.role-1 .avatar {
-  background:#edeaf7;
+  background:#eadfff;
   color:#9585b6
 }
 .role-2.avatar,.role-2 .avatar {
-  background:#e3f0e9;
+  background:#d3f1ea;
   color:#739781
 }
 .self-tag {
@@ -1848,18 +1824,23 @@ small,.subtle {
   white-space:nowrap
 }
 .chat-room {
+  /* A panel like the cards on the other pages: same line, radius, shadow and type. */
   overflow:hidden;
-  border-radius:25px;
-  background:#f9fafde6
+  border:1px solid var(--card-line);
+  border-radius:26px;
+  background:#f7f9fc;
+  box-shadow:0 20px 50px rgba(14,26,43,.08);
+  font-size:16px;
+  color:var(--navy)
 }
 .chat-header {
   height:72px;
-  padding:0 26px;
+  padding:0 28px;
   display:flex;
   align-items:center;
   justify-content:space-between;
-  border-bottom:1px solid #e8edf3;
-  background:#ffffff9c
+  border-bottom:1px solid var(--card-line);
+  background:#fff
 }
 .chat-header>div {
   display:flex;
@@ -1867,65 +1848,78 @@ small,.subtle {
   gap:10px
 }
 .chat-header strong {
-  font-size:14px
+  font-size:17px
 }
 .chat-header .subtle {
-  font-size:12px;
-  margin-left:6px
-}
-.chat-symbol {
-  font-size:24px;
-  color:#9eabbb;
-  letter-spacing:2px
+  font-size:14px
 }
 .chat-scroll {
   height:530px;
   overflow-y:auto;
   overflow-x:hidden;
-  padding:30px 26px;
+  padding:28px;
   scrollbar-width:thin;
-  scrollbar-color:#dbe3ee transparent;
+  scrollbar-color:#cbd5e1 transparent;
   overscroll-behavior:contain
 }
 .chat-flow {
   display:flex;
   flex-direction:column;
-  gap:25px
+  gap:24px
 }
 .chat-message {
   display:grid;
-  grid-template-columns:34px minmax(0,1fr);
-  column-gap:10px;
+  grid-template-columns:40px minmax(0,1fr);
+  column-gap:12px;
   max-width:87%;
   align-self:flex-start;
   scroll-margin-top:30px
 }
 .chat-message .avatar {
-  width:32px;
-  height:32px;
-  border-radius:11px;
-  font-size:11px
+  /* Round faces, as on the role cards. */
+  width:40px;
+  height:40px;
+  border-radius:50%;
+  font-size:13px
+}
+.chat-message .avatar img {
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  border-radius:inherit
+}
+.chat-message .policy-avatar {
+  border-radius:10px;
+  background:transparent;
+  overflow:hidden
+}
+.policy-avatar .brand-icon {
+  width:100%;
+  height:100%;
+  border-radius:inherit;
+  font-size:22px
 }
 .speaker {
   display:flex;
   align-items:center;
-  gap:7px;
-  font-size:11px;
-  color:var(--muted);
-  margin-bottom:7px;
+  gap:8px;
+  font-size:15px;
+  font-weight:600;
+  color:var(--navy);
+  margin-bottom:8px;
   flex-wrap:wrap
 }
 .speaker small {
-  font-size:12px;
-  color:var(--muted)
+  font-size:13px;
+  font-weight:400;
+  color:var(--label)
 }
 .bubble {
   position:relative;
-  border-radius:0 17px 17px 17px;
+  border-radius:0 16px 16px 16px;
   background:white;
-  box-shadow:0 3px 10px #526b8e06;
-  padding:17px 19px;
-  border:1px solid #eef1f6
+  padding:16px 20px;
+  border:1px solid var(--card-line)
 }
 .bubble::before {
   content: "";
@@ -1940,25 +1934,25 @@ small,.subtle {
 .is-self .bubble::before {
   right: auto;
   left: 100%;
-  background: var(--yellow);
+  background:var(--self);
   clip-path: polygon(0 0, 100% 0, 0 100%);
 }
 .is-moderator .bubble::before {
-  background: #edf3fc;
+  background: var(--band);
 }
 .bubble h3 {
-  font-size:13px;
-  font-weight:650;
-  margin-bottom:7px
+  font-size:17px;
+  font-weight:600;
+  margin-bottom:8px
 }
 .bubble>p {
-  font-size:13px;
-  line-height:1.85;
-  color:#627182;
+  font-size:16px;
+  line-height:1.8;
+  color:#475569;
   overflow-wrap:anywhere
 }
 .is-self {
-  grid-template-columns:minmax(0,1fr) 34px;
+  grid-template-columns:minmax(0,1fr) 38px;
   align-self:flex-end;
   max-width:83%;
   margin-left:auto
@@ -1975,43 +1969,40 @@ small,.subtle {
   justify-content:flex-end
 }
 .is-self .bubble {
-  background:var(--yellow);
-  border-color:#f7e6a0;
-  border-radius:17px 0 17px 17px
+  background:var(--self);
+  border-color:var(--self-line);
+  border-radius:16px 0 16px 16px
 }
 .is-self .bubble>p {
-  color:#6f653e
-}
-.is-self .bubble h3 {
-  color:#5d5334
+  color:var(--self-ink)
 }
 .bubble-detail {
-  font-size:11px;
+  font-size:14px;
   margin-top:12px;
-  color:var(--muted);
-  border-top:1px solid #edf0f4;
-  padding-top:9px
+  color:var(--label);
+  border-top:1px solid var(--card-line);
+  padding-top:8px
 }
 .is-self .bubble-detail {
-  color:#746a49;
-  border-color:#e9d999
+  color:var(--self-ink);
+  border-color:var(--self-line)
 }
 .bubble-detail p {
-  font-size:12px;
-  color:var(--muted);
-  line-height:1.85;
-  margin-top:10px
+  font-size:15px;
+  color:var(--label);
+  line-height:1.8;
+  margin-top:8px
 }
 .is-self .bubble-detail p {
-  color:#746a49
+  color:var(--self-ink)
 }
 blockquote {
   border-left:2px solid #c2d2e7;
-  margin:13px 0;
+  margin:12px 0;
   padding:0 0 0 12px;
   color:var(--muted);
-  font-size:12px;
-  line-height:1.85;
+  font-size:14px;
+  line-height:1.8;
   overflow-wrap:anywhere
 }
 blockquote small {
@@ -2021,9 +2012,9 @@ blockquote small {
 }
 .message-references {
   grid-column:2;
-  font-size:12px;
-  color:var(--muted);
-  margin-top:7px;
+  font-size:14px;
+  color:var(--label);
+  margin-top:8px;
   display:flex;
   gap:10px;
   flex-wrap:wrap
@@ -2037,24 +2028,18 @@ blockquote small {
   max-width:94%
 }
 .is-moderator .bubble {
-  background:#edf3fc;
-  border-color:#e4ecf9
+  background:var(--band);
+  border-color:var(--band-line)
 }
 .chat-welcome {
   padding:100px 0;
   text-align:center;
-  color:var(--muted);
-  font-size:14px;
-  line-height:1.9
-}
-.welcome-symbol {
-  font-size:36px;
-  display:block;
-  margin-bottom:12px;
-  color:#b1c6e5
+  color:var(--label);
+  font-size:16px;
+  line-height:1.8
 }
 .typing-message {
-  margin-top:25px
+  margin-top:24px
 }
 .typing-message.is-self>div {
   /* The dots bubble is narrow; on my turn it sits against my avatar on the right. */
@@ -2086,14 +2071,74 @@ blockquote small {
   align-items:baseline;
   gap:10px;
   flex-wrap:wrap;
-  padding:12px 26px;
-  border-bottom:1px solid #e8edf3;
-  background:#f0f5fd;
-  font-size:13px;
-  color:#4f6787
+  padding:12px 28px;
+  border-bottom:1px solid var(--band-line);
+  background:var(--band);
+  font-size:16px;
+  color:var(--sub)
 }
 .current-issue:empty {
   display:none
+}
+.issue-aim {
+  /* What this issue is meant to show the user: the loss on the clause and what to check, from the issues step. */
+  flex-basis:100%;
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  gap:4px 12px;
+  margin:4px 0 0;
+  font-size:13px;
+  line-height:1.5
+}
+.issue-aim div {
+  display:contents
+}
+.issue-aim dt {
+  font-weight:650;
+  color:var(--risk)
+}
+.issue-aim div+div dt {
+  color:var(--signal-dark)
+}
+.issue-aim dd {
+  margin:0;
+  color:var(--ink)
+}
+.issue-outcome {
+  /* Where an issue ends: what came out for the user, not a verdict on the policy. */
+  align-self:stretch;
+  padding:14px 18px;
+  border:1px solid var(--band-line);
+  border-radius:16px;
+  background:#fff
+}
+.issue-outcome .eyebrow {
+  display:block;
+  margin-bottom:6px;
+  color:var(--signal-dark)
+}
+.issue-outcome p {
+  margin:0;
+  font-size:14px;
+  line-height:1.6;
+  color:var(--ink)
+}
+.issue-outcome .outcome-why {
+  margin-top:6px;
+  color:var(--sub)
+}
+.issue-outcome small {
+  display:block;
+  margin-top:8px;
+  color:var(--muted);
+  font-size:12px
+}
+.issue-outcome.is-capped {
+  border-color:var(--risk-line);
+  background:var(--risk-bg)
+}
+.issue-outcome.is-capped .eyebrow {
+  color:var(--risk)
 }
 .skip-bar {
   /* Sits under the chat like a messenger's input row: a hint on the left, the move-on button on the right. */
@@ -2101,7 +2146,7 @@ blockquote small {
   align-items:center;
   gap:10px;
   padding:12px 16px 12px 20px;
-  border-top:1px solid #e8edf3;
+  border-top:1px solid var(--card-line);
   background:#fff
 }
 .skip-bar:empty {
@@ -2112,24 +2157,26 @@ blockquote small {
   min-width:0;
   margin:0;
   padding:10px 16px;
-  border-radius:20px;
-  background:#f2f4f7;
-  color:var(--muted);
-  font-size:12px
+  border-radius:12px;
+  background:var(--ground);
+  color:var(--label);
+  font-size:14px
 }
 .skip-issue {
+  /* The same button as .primary on the other pages, a size smaller. */
   flex:none;
-  padding:10px 18px;
-  border-radius:20px;
-  background:var(--blue);
+  min-height:44px;
+  padding:0 20px;
+  border-radius:15px;
+  background:var(--signal);
   color:#fff;
-  font-size:13px;
-  font-weight:650;
-  box-shadow:0 6px 15px #3478f62b;
+  font-size:15px;
+  font-weight:700;
+  box-shadow:0 8px 20px rgba(37,99,235,.2);
   transition:background .2s,transform .2s
 }
 .skip-issue:hover:not(:disabled) {
-  background:#2569e7;
+  background:var(--signal-dark);
   transform:translateY(-1px)
 }
 .skip-issue:disabled {
@@ -2142,36 +2189,41 @@ blockquote small {
   display:flex;
   align-items:center;
   gap:12px;
-  font-size:11px;
-  font-weight:650;
-  color:var(--blue-muted);
+  font-size:14px;
+  font-weight:600;
+  color:var(--label);
   white-space:normal
 }
 .issue-divider::before,.issue-divider::after {
   content:'';
   flex:1;
   height:1px;
-  background:#dfe6ef
+  background:var(--card-line)
 }
 .before-after {
+  /* Two result cards side by side, stacked on narrow screens, like the issue cards. */
   display:grid;
-  grid-template-columns:1fr 1fr;
-  gap:12px;
-  margin-top:25px
+  grid-template-columns:repeat(auto-fit,minmax(320px,1fr));
+  gap:24px;
+  margin-bottom:24px
 }
 .before-after>div {
-  padding:20px;
-  border-radius:16px;
-  background:#f3f5f8
+  display:flex;
+  flex-direction:column;
+  gap:16px;
+  padding:32px;
+  border:1px solid var(--card-line);
+  border-radius:28px;
+  background:#fff;
+  box-shadow:0 14px 40px rgba(14,26,43,.07)
 }
 .before-after .after {
   background:#edf4ff
 }
 .before-after p {
-  font-size:14px;
-  line-height:1.9;
-  color:var(--blue-muted);
-  margin-top:12px
+  font-size:17px;
+  line-height:1.8;
+  color:#475569
 }
 .before-after blockquote {
   border:0;
@@ -2258,14 +2310,6 @@ blockquote small {
     background-position:calc(100% + 180px) 0
   }
 }
-@keyframes blink {
-  0%,100% {
-    opacity:.2
-  }
-  50% {
-    opacity:1
-  }
-}
 @keyframes ping {
   0% {
     box-shadow:0 0 0 0 rgba(37,99,235,.45)
@@ -2323,23 +2367,6 @@ blockquote small {
   }
   to {
     transform:translateX(-24px)
-  }
-}
-@keyframes shake {
-  0%,100% {
-    transform:rotate(0)
-  }
-  20% {
-    transform:rotate(-8deg)
-  }
-  40% {
-    transform:rotate(8deg)
-  }
-  60% {
-    transform:rotate(-4deg)
-  }
-  80% {
-    transform:rotate(0)
   }
 }
 @keyframes tipin {
@@ -2637,13 +2664,13 @@ blockquote small {
   }
   .current-issue {
     padding:10px 18px;
-    font-size:12px
+    font-size:14px
   }
   .chat-header strong {
-    font-size:12px
+    font-size:16px
   }
   .chat-header .subtle {
-    font-size:12px
+    font-size:13px
   }
   .chat-header>div {
     gap:7px
@@ -2659,38 +2686,37 @@ blockquote small {
     gap:22px
   }
   .chat-message {
-    grid-template-columns:26px minmax(0,1fr);
+    grid-template-columns:32px minmax(0,1fr);
     gap:8px
   }
   .chat-message .avatar {
-    width:26px;
-    height:26px;
-    border-radius:9px;
-    font-size:11px
+    width:32px;
+    height:32px;
+    font-size:12px
   }
   .is-self {
-    grid-template-columns:minmax(0,1fr) 26px;
+    grid-template-columns:minmax(0,1fr) 32px;
     max-width:89%
   }
   .speaker {
-    font-size:12px;
+    font-size:14px;
     margin-bottom:6px;
     gap:6px
   }
   .bubble {
-    padding:14px 15px
+    padding:14px 16px
   }
   .bubble h3 {
-    font-size:12px
+    font-size:16px
   }
   .bubble>p {
-    font-size:12px
+    font-size:15px
   }
   .bubble-detail {
-    font-size:12px
+    font-size:13px
   }
   .bubble-detail p,blockquote {
-    font-size:11px
+    font-size:14px
   }
   .self-tag {
     font-size:11px

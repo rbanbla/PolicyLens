@@ -1,10 +1,11 @@
 {% extends 'base.html' %}{% load i18n %}
-{% block hero %}<section class="hero">
+{% block hero %}<section class="hero hero-row">
 <div class="hero-text">
-<span class="kicker">A / B</span>
+<span class="kicker">{% trans '결과 비교' %}</span>
 <h1>{% trans '어느 결과가 더 도움이 되나요?' %}</h1>
 <p class="lead">{% trans '같은 문서와 같은 입장으로 만든 두 결과예요. 평가를 저장하면 어느 쪽이 어떤 방식인지 알려드려요.' %}</p>
 </div>
+{% if selected %}<div class="me-chip"><span class="ava"><img src="{{ my_avatar }}" alt=""></span><span><small>{% trans '내 역할' %}</small><strong>{{ selected }}</strong></span></div>{% endif %}
 </section>{% endblock %}
 {% block content %}
 {% if form_error %}<p class="error" role="alert">{{ form_error }}</p>{% endif %}
@@ -15,7 +16,7 @@
 </form>
 </section>
 {% else %}<div class="before-after">{% for result in results %}<div role="group" aria-label="{% blocktranslate with label=result.label %}결과 {{ label }}{% endblocktranslate %}">
-<span class="eyebrow">{% blocktranslate with label=result.label %}결과 {{ label }}{% endblocktranslate %}{% if rated %} · {{ result.source }}{% endif %}</span>
+<h2>{% blocktranslate with label=result.label %}결과 {{ label }}{% endblocktranslate %}{% if rated %} · {{ result.source }}{% endif %}</h2>
 <p class="compare-text" tabindex="0">{{ result.text }}</p>
 </div>{% endfor %}</div>
 {% if rated %}<section class="panel recovery">

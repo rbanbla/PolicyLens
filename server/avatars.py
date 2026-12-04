@@ -57,6 +57,8 @@ def decorate(run, avatars, steps, issues):
         for position in item.get('positions', []):
             position['avatar'] = avatars[position['role']] if position['role'] < len(avatars) else ''
     for step in steps:
+        if step.get('role') is not None and step['role'] < len(avatars):
+            step['avatar'] = avatars[step['role']]
         if step['stage'] == 'final':
             for item in step['result']['items']:
                 item.update(my_avatar=mine, other_avatar=by_name.get(item.get('other_role', ''), ''))

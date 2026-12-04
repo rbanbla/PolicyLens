@@ -1,0 +1,531 @@
+{
+ "table": {
+  "D": {
+   "runs": 6,
+   "complete": 6,
+   "issues": 18,
+   "statements_per_issue": 4.83,
+   "statements_max": 10,
+   "hit_cap": 2,
+   "negotiate_q_rate": 0.39,
+   "change_req_rate": 0.79,
+   "check_req_rate": 0.1,
+   "others_only_pairs_per_issue": 1.17,
+   "close_settled_rate": 0.44,
+   "close_purpose_rate": 0.31,
+   "final_items": [
+    3,
+    3,
+    3,
+    3,
+    3,
+    3
+   ],
+   "tokens_median": null,
+   "calls_median": null
+  }
+ },
+ "runs": [
+  {
+   "name": "rent-0-D",
+   "setting": "rent-0",
+   "condition": "D",
+   "complete": true,
+   "user_role": "일반 1인 청년",
+   "issues": [
+    {
+     "issue": "s1-i1",
+     "statements": 4,
+     "closed_by": "moderator",
+     "questions": 3,
+     "negotiate_q": 2,
+     "user_called": 0,
+     "others_only_pairs": 2,
+     "requests": 4,
+     "change_req": 3,
+     "check_req": 1,
+     "close_settled": true,
+     "close_purpose": false,
+     "summary_purpose": false,
+     "close_reason": "독립 생계 확인 자료와 한부모 가구의 대체 자료 범위가 확인되어 이 쟁점을 닫아요.",
+     "close_summary": "일반 청년과 한부모 청년은 독립 생계를 입증하면 부모 소득을 제외하길 원하고, 집행 담당자는 객관 자료를 통한 제한적 재심사를 제안했어요.",
+     "responses": [
+      "제한",
+      "제한",
+      "제한",
+      "제한"
+     ]
+    },
+    {
+     "issue": "s1-i2",
+     "statements": 4,
+     "closed_by": "moderator",
+     "questions": 3,
+     "negotiate_q": 1,
+     "user_called": 0,
+     "others_only_pairs": 2,
+     "requests": 4,
+     "change_req": 3,
+     "check_req": 1,
+     "close_settled": true,
+     "close_purpose": false,
+     "summary_purpose": false,
+     "close_reason": "신청 당시 자격이 확인되면 계약서·이체증·한부모가족 증명서의 단순 누락을 통보 뒤 10일 안에 한 차례 보완할 수 있다는 기준이 확인되어 이 쟁점을 닫아요.",
+     "close_summary": "일반 청년과 한부모 청년 모두 신청 당시 자격이 확인되는 단순 누락은 한 차례 보완하길 원하고, 집행 담당자도 같은 조건에 동의했어요.",
+     "responses": [
+      "제한",
+      "제한",
+      "제한",
+      "제한"
+     ]
+    },
+    {
+     "issue": "s1-i3",
+     "statements": 10,
+     "closed_by": "cap",
+     "questions": 9,
+     "negotiate_q": 8,
+     "user_called": 3,
+     "others_only_pairs": 2,
+     "requests": 10,
+     "change_req": 10,
+     "check_req": 0,
+     "close_settled": false,
+     "close_purpose": false,
+     "summary_purpose": false,
+     "close_reason": "",
+     "close_summary": "",
+     "responses": [
+      "제한",
+      "제한",
+      "제한",
+      "제한",
+      "제한",
+      "제한",
+      "제한",
+      "제한",
+      "제한",
+      "제한"
+     ]
+    }
+   ],
+   "final_items": 3,
+   "calls": 0,
+   "tokens": 0
+  },
+  {
+   "name": "rent-1-D",
+   "setting": "rent-1",
+   "condition": "D",
+   "complete": true,
+   "user_role": "청년 한부모",
+   "issues": [
+    {
+     "issue": "s1-i1",
+     "statements": 3,
+     "closed_by": "moderator",
+     "questions": 2,
+     "negotiate_q": 0,
+     "user_called": 0,
+     "others_only_pairs": 1,
+     "requests": 3,
+     "change_req": 0,
+     "check_req": 2,
+     "close_settled": false,
+     "close_purpose": true,
+     "summary_purpose": true,
+     "close_reason": "한부모 추가 추첨 기준과 일반 1인 가구의 최종 배정 인원을 확인할 사항이 드러났으므로 이 쟁점을 닫아요.",
+     "close_summary": "한부모 추가 기회와 일반 1인 가구의 배정 규모를 둘러싼 입장이 나왔어요. 추가 추첨 여부와 유형별 최종 배정 인원을 사전에 확인해야 해요.",
+     "responses": [
+      "제한",
+      "제한",
+      "제한"
+     ]
+    },
+    {
+     "issue": "s1-i2",
+     "statements": 4,
+     "closed_by": "moderator",
+     "questions": 3,
+     "negotiate_q": 2,
+     "user_called": 1,
+     "others_only_pairs": 1,
+     "requests": 4,
+     "change_req": 4,
+     "check_req": 0,
+     "close_settled": false,
+     "close_purpose": false,
+     "summary_purpose": false,
+     "close_reason": "모든 역할이 같은 공식 기록과 10일 기한을 적용하는 보완 조건을 확인했으므로 이 쟁점을 닫아요.",
+     "close_summary": "책임 없는 서류 누락은 같은 증빙 기준과 기한으로 보완할 수 있다는 조건이 확인됐어요.",
+     "responses": [
+      "반박",
+      "제한",
+      "제한",
+      "제한"
+     ]
+    },
+    {
+     "issue": "s1-i3",
+     "statements": 4,
+     "closed_by": "moderator",
+     "questions": 3,
+     "negotiate_q": 2,
+     "user_called": 1,
+     "others_only_pairs": 1,
+     "requests": 4,
+     "change_req": 3,
+     "check_req": 1,
+     "close_settled": false,
+     "close_purpose": true,
+     "summary_purpose": true,
+     "close_reason": "중지 사유별 확인 자료와 열흘 기한, 남은 지원금 재개 기준을 확인할 사항이 드러났으므로 이 쟁점을 닫아요.",
+     "close_summary": "허위나 이중 지급은 환수하되, 단순한 이사나 일시적 겹침은 같은 자료와 열흘 기한으로 확인해 남은 지원금을 다시 지급하는 조건이 나왔어요.",
+     "responses": [
+      "반박",
+      "제한",
+      "제한",
+      "제한"
+     ]
+    }
+   ],
+   "final_items": 3,
+   "calls": 0,
+   "tokens": 0
+  },
+  {
+   "name": "rent-2-D",
+   "setting": "rent-2",
+   "condition": "D",
+   "complete": true,
+   "user_role": "서울시 집행 담당자",
+   "issues": [
+    {
+     "issue": "s1-i1",
+     "statements": 4,
+     "closed_by": "moderator",
+     "questions": 3,
+     "negotiate_q": 0,
+     "user_called": 1,
+     "others_only_pairs": 1,
+     "requests": 4,
+     "change_req": 2,
+     "check_req": 1,
+     "close_settled": false,
+     "close_purpose": true,
+     "summary_purpose": false,
+     "close_reason": "세 역할의 핵심 손실과 확인 사항이 드러났고, 남은 쟁점은 이동 시점과 공고 문구의 세부 확정이므로 토론을 닫아요.",
+     "close_summary": "세 역할은 별도 유형을 먼저 확정하고 실제 미달분만 일반 1인 가구에 넘기는 방향에 모였어요. 다만 이동 시점과 공고 방식은 확인이 필요해요.",
+     "responses": [
+      "제한",
+      "제한",
+      "제한",
+      "제한"
+     ]
+    },
+    {
+     "issue": "s1-i2",
+     "statements": 4,
+     "closed_by": "moderator",
+     "questions": 3,
+     "negotiate_q": 0,
+     "user_called": 1,
+     "others_only_pairs": 1,
+     "requests": 4,
+     "change_req": 4,
+     "check_req": 0,
+     "close_settled": false,
+     "close_purpose": false,
+     "summary_purpose": true,
+     "close_reason": "보류 기간과 재개 범위, 중지 사유별 지급 기준이 드러났으므로 이 쟁점을 닫아요.",
+     "close_summary": "확인 전 보류는 한 지급 주기로 제한하고, 오류가 확인되면 다음 지급일에 보류분을 지급하는 조건이 제시됐어요. 다만 중복 수혜나 전출이 확인된 달은 제외돼 신청자가 확인해야 해요.",
+     "responses": [
+      "제한",
+      "제한",
+      "제한",
+      "제한"
+     ]
+    },
+    {
+     "issue": "s1-i3",
+     "statements": 4,
+     "closed_by": "moderator",
+     "questions": 3,
+     "negotiate_q": 1,
+     "user_called": 1,
+     "others_only_pairs": 1,
+     "requests": 4,
+     "change_req": 4,
+     "check_req": 0,
+     "close_settled": false,
+     "close_purpose": false,
+     "summary_purpose": false,
+     "close_reason": "서류 보완 범위와 시점, 계좌 장애 구제 조건이 드러났으므로 이 쟁점을 닫아요.",
+     "close_summary": "필수 서류는 이의신청 기간 안에 기존 자격을 확인하는 자료만 보완하고, 계좌 장애는 별도 확인 절차를 두자는 조건이 제시됐어요.",
+     "responses": [
+      "제한",
+      "제한",
+      "제한",
+      "제한"
+     ]
+    }
+   ],
+   "final_items": 3,
+   "calls": 0,
+   "tokens": 0
+  },
+  {
+   "name": "stipend-0-D",
+   "setting": "stipend-0",
+   "condition": "D",
+   "complete": true,
+   "user_role": "이공계 대학원생",
+   "issues": [
+    {
+     "issue": "s1-i1",
+     "statements": 3,
+     "closed_by": "moderator",
+     "questions": 2,
+     "negotiate_q": 0,
+     "user_called": 0,
+     "others_only_pairs": 1,
+     "requests": 3,
+     "change_req": 3,
+     "check_req": 0,
+     "close_settled": true,
+     "close_purpose": false,
+     "summary_purpose": false,
+     "close_reason": "학생의 지원 조건과 대학의 확인 절차, 관리 기관의 표준화 방향이 확인되어 이 쟁점을 닫아요.",
+     "close_summary": "학생은 과제 공백만으로 배제되지 않을 가능성을 확인했지만, 표준 증빙과 기록을 갖춰야 하며 대학별 판단 차이는 남아 있어요.",
+     "responses": [
+      "반박",
+      "제한",
+      "제한"
+     ]
+    },
+    {
+     "issue": "s1-i2",
+     "statements": 3,
+     "closed_by": "moderator",
+     "questions": 2,
+     "negotiate_q": 0,
+     "user_called": 0,
+     "others_only_pairs": 1,
+     "requests": 3,
+     "change_req": 3,
+     "check_req": 0,
+     "close_settled": true,
+     "close_purpose": false,
+     "summary_purpose": false,
+     "close_reason": "외부 인건비의 확인 기준과 학생 정정 절차가 정리되어 이 쟁점을 닫아요.",
+     "close_summary": "외부 인건비는 확인된 월별 금액만 합산하고, 학생에게 산정 내역을 알린 뒤 정정 신청을 받는 조건이 제시됐어요. 다만 정정 중 지원 방식과 사후 조정 방법은 확인이 필요해요.",
+     "responses": [
+      "반박",
+      "제한",
+      "제한"
+     ]
+    },
+    {
+     "issue": "s1-i3",
+     "statements": 10,
+     "closed_by": "cap",
+     "questions": 9,
+     "negotiate_q": 2,
+     "user_called": 4,
+     "others_only_pairs": 1,
+     "requests": 10,
+     "change_req": 9,
+     "check_req": 0,
+     "close_settled": false,
+     "close_purpose": false,
+     "summary_purpose": false,
+     "close_reason": "",
+     "close_summary": "",
+     "responses": [
+      "반박",
+      "제한",
+      "제한",
+      "반박",
+      "제한",
+      "반박",
+      "제한",
+      "제한",
+      "제한",
+      "제한"
+     ]
+    }
+   ],
+   "final_items": 3,
+   "calls": 0,
+   "tokens": 0
+  },
+  {
+   "name": "stipend-1-D",
+   "setting": "stipend-1",
+   "condition": "D",
+   "complete": true,
+   "user_role": "참여 대학",
+   "issues": [
+    {
+     "issue": "s1-i1",
+     "statements": 4,
+     "closed_by": "moderator",
+     "questions": 3,
+     "negotiate_q": 1,
+     "user_called": 1,
+     "others_only_pairs": 1,
+     "requests": 4,
+     "change_req": 2,
+     "check_req": 1,
+     "close_settled": true,
+     "close_purpose": true,
+     "summary_purpose": true,
+     "close_reason": "감액 기준과 절차, 학생 지원금 보호 조건이 확인되어 이 쟁점은 여기서 닫을게요.",
+     "close_summary": "감액 기준 사전 공개와 소명 절차, 학생별 최소 지원금 보호에 공감대가 형성됐어요.",
+     "responses": [
+      "제한",
+      "제한",
+      "제한",
+      "제한"
+     ]
+    },
+    {
+     "issue": "s1-i2",
+     "statements": 9,
+     "closed_by": "moderator",
+     "questions": 8,
+     "negotiate_q": 2,
+     "user_called": 3,
+     "others_only_pairs": 1,
+     "requests": 9,
+     "change_req": 6,
+     "check_req": 1,
+     "close_settled": true,
+     "close_purpose": true,
+     "summary_purpose": true,
+     "close_reason": "공통 증빙과 최대 지원 기간, 별도 재원 및 환수 전 소명 절차를 정하는 방향이 확인되어 이 쟁점은 닫을게요.",
+     "close_summary": "학위논문 연구 한시 지원의 공통 증빙과 별도 재원, 환수 기준을 협약 전에 정해야 한다는 점이 확인됐어요.",
+     "responses": [
+      "제한",
+      "제한",
+      "제한",
+      "제한",
+      "제한",
+      "제한",
+      "제한",
+      "제한",
+      "제한"
+     ]
+    },
+    {
+     "issue": "s1-i3",
+     "statements": 6,
+     "closed_by": "moderator",
+     "questions": 5,
+     "negotiate_q": 4,
+     "user_called": 2,
+     "others_only_pairs": 1,
+     "requests": 6,
+     "change_req": 4,
+     "check_req": 1,
+     "close_settled": true,
+     "close_purpose": false,
+     "summary_purpose": false,
+     "close_reason": "학생 지원금 우선 지급, 보전 한도와 책임 기준의 사전 확정 필요성이 확인되어 이 쟁점은 닫을게요.",
+     "close_summary": "학생 지원금 우선 지급과 별도 보전에는 공감대가 형성됐지만, 보전 한도와 대학 책임 기준은 협약 전에 정해야 해요.",
+     "responses": [
+      "반박",
+      "수용",
+      "제한",
+      "제한",
+      "제한",
+      "제한"
+     ]
+    }
+   ],
+   "final_items": 3,
+   "calls": 0,
+   "tokens": 0
+  },
+  {
+   "name": "stipend-2-D",
+   "setting": "stipend-2",
+   "condition": "D",
+   "complete": true,
+   "user_role": "사업 관리 기관",
+   "issues": [
+    {
+     "issue": "s1-i1",
+     "statements": 3,
+     "closed_by": "moderator",
+     "questions": 2,
+     "negotiate_q": 0,
+     "user_called": 0,
+     "others_only_pairs": 1,
+     "requests": 3,
+     "change_req": 3,
+     "check_req": 0,
+     "close_settled": false,
+     "close_purpose": false,
+     "summary_purpose": false,
+     "close_reason": "학생의 지원 자격과 대학의 확인 부담이 드러났고, 공통 증빙·판단 기준 마련이라는 확인 과제가 남았으므로 이 쟁점을 닫아요.",
+     "close_summary": "과제 공백만으로 학생을 배제하지 않되, 공통 증빙과 전일제 판단 기준을 마련하는 방향이 제시됐어요. 학생의 지원 자격과 대학의 확인 부담을 함께 드러냈으므로 쟁점을 닫아요.",
+     "responses": [
+      "제한",
+      "제한",
+      "제한"
+     ]
+    },
+    {
+     "issue": "s1-i2",
+     "statements": 4,
+     "closed_by": "moderator",
+     "questions": 3,
+     "negotiate_q": 1,
+     "user_called": 1,
+     "others_only_pairs": 1,
+     "requests": 4,
+     "change_req": 3,
+     "check_req": 0,
+     "close_settled": false,
+     "close_purpose": false,
+     "summary_purpose": false,
+     "close_reason": "학생 지급 보호와 예산 책임을 함께 확인했으므로, 보전 한도와 예외 기준을 확인 과제로 남기고 이 쟁점을 닫아요.",
+     "close_summary": "학생 지급 보전의 필요성과 예산 한도, 반복 미달·부당집행에 따른 예외 조건이 드러났어요.",
+     "responses": [
+      "제한",
+      "제한",
+      "제한",
+      "제한"
+     ]
+    },
+    {
+     "issue": "s1-i3",
+     "statements": 4,
+     "closed_by": "moderator",
+     "questions": 3,
+     "negotiate_q": 1,
+     "user_called": 1,
+     "others_only_pairs": 1,
+     "requests": 4,
+     "change_req": 3,
+     "check_req": 0,
+     "close_settled": false,
+     "close_purpose": false,
+     "summary_purpose": false,
+     "close_reason": "학생의 지급 누락 위험과 대학의 회수 부담, 관리 기관의 예산 한도가 드러났으므로 확인 과제를 남기고 이 쟁점을 닫아요.",
+     "close_summary": "외부 지급 자료의 표준 형식과 제출 시한, 오류 정정 절차가 필요해요. 한시 보전은 기간과 금액을 제한하고 외부 기관의 제출 책임을 분명히 해야 해요.",
+     "responses": [
+      "제한",
+      "제한",
+      "제한",
+      "제한"
+     ]
+    }
+   ],
+   "final_items": 3,
+   "calls": 0,
+   "tokens": 0
+  }
+ ]
+}

@@ -48,7 +48,13 @@
     const name = typing.querySelector('[data-typing-name]');
     if (name) {
       name.textContent = state.next_name;
-      typing.querySelector('[data-typing-avatar]').textContent = state.next_name.slice(0, 1);
+      const avatar = typing.querySelector('[data-typing-avatar]');
+      if (state.next_avatar) {
+        const image = document.createElement('img');
+        image.src = state.next_avatar;
+        image.alt = '';
+        avatar.replaceChildren(image);
+      } else avatar.textContent = state.next_name.slice(0, 1);
     }
     label.textContent = text.typing.replace('{name}', state.next_name);
     scrollToLatest(follow);

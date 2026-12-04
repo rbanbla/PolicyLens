@@ -345,7 +345,7 @@ class ReviewFlowTests(TestCase):
         review = self.client.get(f'/reviews/{run.pk}/?page=review')
         self.assertContains(review, 'id="s2-i1"')
         self.assertContains(review, 'id="s3-i1"')
-        self.assertContains(review, 'AI · 2개의 관점')
+        self.assertContains(review, '역할 2개')
         self.assertEqual(self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '7'}).status_code, 302)
 
     def test_each_issue_gets_its_statements_and_opens_with_the_users_role(self):
@@ -820,7 +820,7 @@ class ReviewFlowTests(TestCase):
         self.client.post(f'/reviews/{run.pk}/select/', {'role': '1'})
         self.run_steps(run, 1)
         page = self.client.get(f'/reviews/{run.pk}/?page=discussion')
-        self.assertNotContains(page, 'class="chat-room glass"')
+        self.assertNotContains(page, 'class="chat-room"')
         self.assertContains(page, '<article class="issue-card" id="s1-i1">')
         for index, name in enumerate(['임차인', '임대인', '지자체']):
             self.assertContains(page, f'<strong>{name}</strong>')
@@ -857,7 +857,7 @@ class ReviewFlowTests(TestCase):
             self.assertNotContains(review, f'id="s{same_issue}-divider"')
         self.assertContains(review, 'id="new-issues-section" hidden')
         self.run_to_end(run, two_issues)
-        self.assertIn('토론을 마쳤어요.', self.client.get(f'/reviews/{run.pk}/status/', **headers).json()['current_issue_html'])
+        self.assertIn('토론을 마쳤어요', self.client.get(f'/reviews/{run.pk}/status/', **headers).json()['current_issue_html'])
 
     def test_runs_from_before_the_note_tool_still_list_their_added_issues(self):
         run = self.create_run()
@@ -1100,7 +1100,7 @@ class ReviewFlowTests(TestCase):
     def test_page_three_and_four_keep_their_layout(self):
         run = self.completed_run()
         markers = {'discussion': ('class="me-chip"', 'id="issue-cards"', 'class="run-controls"'),
-                   'review': ('class="me-chip"', 'class="chat-room glass"', 'class="chat-header"', 'id="current-issue"', 'class="run-controls"')}
+                   'review': ('class="me-chip"', 'class="chat-room"', 'class="chat-header"', 'id="current-issue"', 'class="run-controls"')}
         for page, expected in markers.items():
             html = self.client.get(f'/reviews/{run.pk}/?page={page}')
             for marker in expected:

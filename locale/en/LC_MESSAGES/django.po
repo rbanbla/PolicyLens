@@ -427,8 +427,8 @@ msgid "주의 조항으로 돌아가기"
 msgstr "Back to the clauses to watch"
 
 #: server/templates/current_issue.html:1
-msgid "토론을 마쳤어요."
-msgstr "The debate is over."
+msgid "토론을 마쳤어요"
+msgstr "The debate is over"
 
 #: server/templates/current_issue.html:1
 msgid "지금 토론 중인 쟁점"
@@ -559,12 +559,12 @@ msgid "근거 보기"
 msgstr "Show the basis"
 
 #: server/templates/issue_cards.html:30
-msgid "대화가 모이면 쟁점이 정리돼요."
-msgstr "The issues will take shape as the conversation builds."
+msgid "아직 정리된 쟁점이 없어요"
+msgstr "No issues yet"
 
 #: server/templates/issue_cards.html:31
-msgid "내 입장과 다른 입장이 만나는 부분을 살펴볼게요."
-msgstr "We will look at where your position meets the others."
+msgid "역할마다 해석이 갈리는 조항을 찾으면 여기에 정리해요"
+msgstr "Clauses the roles read differently will be listed here"
 
 #: server/templates/issue_cards.html:34
 msgid "쟁점에서 제외한 내용"
@@ -705,8 +705,8 @@ msgid "어려운 표현을 쉬운 말로 정리하고 있어요"
 msgstr "Putting hard wording into plain words"
 
 #: server/templates/review.html:5
-msgid "문서를 다시 살펴볼게요."
-msgstr "Let's look at the document again."
+msgid "문서를 다시 살펴볼게요"
+msgstr "Let's look at the document again"
 
 #: server/templates/review.html:11
 #, python-format
@@ -776,14 +776,14 @@ msgstr "Sorting the issues and each role's position."
 
 #: server/templates/review.html:59
 #, python-format
-msgid "AI · %(counter)s개의 관점"
-msgid_plural "AI · %(counter)s개의 관점"
-msgstr[0] "AI · %(counter)s perspective"
-msgstr[1] "AI · %(counter)s perspectives"
+msgid "역할 %(counter)s개"
+msgid_plural "역할 %(counter)s개"
+msgstr[0] "%(counter)s role"
+msgstr[1] "%(counter)s roles"
 
 #: server/templates/review.html:68
-msgid "서로의 입장이 만나면<br>문서가 더 선명해져요."
-msgstr "When positions meet,<br>the document gets clearer."
+msgid "첫 발언은 내 역할부터 시작해요"
+msgstr "Your role speaks first"
 
 #: server/templates/review.html:75
 msgid "입장을 작성 중"
@@ -1244,3 +1244,38 @@ msgstr "Please choose the more helpful result."
 
 #~ msgid "영향이 작거나 쉽게 바로잡을 수 있어요."
 #~ msgstr "A small effect, or easy to correct."
+
+#: server/templates/compare.html:4
+msgid "결과 비교"
+msgstr "Compare results"
+
+#: server/templates/review.html:24
+#, python-format
+msgid "%(role)s인 내가 이 조항에서 무엇을 잃을 수 있는지, 다른 역할은 왜 다르게 읽는지, 무엇을 확인해야 하는지 찾는 토론이에요."
+msgstr "As %(role)s, this debate finds what you may lose on each clause, why the other roles read it differently, and what you should check."
+
+#: server/templates/current_issue.html:3
+msgid "잃을 수 있는 것"
+msgstr "What you may lose"
+
+#: server/templates/current_issue.html:3
+msgid "확인할 것"
+msgstr "What to check"
+
+#: server/templates/review_steps.html:3
+#, python-format
+msgid "쟁점 %(number)s · 발언 상한"
+msgstr "Issue %(number)s · statement limit"
+
+#: server/templates/review_steps.html:4
+msgid "발언이 상한에 닿아 사회자가 정리하지 못하고 넘어갔어요. 이 쟁점은 주의 조항에서 내 입장으로 다시 정리해요."
+msgstr "The statements reached the limit, so the moderator moved on without wrapping up. The clauses to watch sort this issue out again for your role."
+
+#: server/templates/review_steps.html:107
+#, python-format
+msgid "쟁점 %(number)s에서 드러난 것"
+msgstr "What issue %(number)s brought out"
+
+#: server/templates/review_steps.html:110
+msgid "역할끼리의 동의는 정책이 정해진 것이 아니에요. 주의 조항에서 내 입장으로 다시 정리해요."
+msgstr "Roles agreeing with each other does not decide the policy. The clauses to watch sort this out again for your role."

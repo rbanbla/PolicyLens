@@ -1,2 +1,3 @@
-{% load i18n %}{% if current.ended %}<span class="eyebrow">{% trans '토론을 마쳤어요.' %}</span>{% elif current %}<span class="eyebrow">{% trans '지금 토론 중인 쟁점' %}</span>
-<strong>{% blocktranslate with number=current.number|stringformat:'02d' %}쟁점 {{ number }}{% endblocktranslate %} · {{ current.issue }}</strong>{% endif %}
+{% load i18n %}{% if current.ended %}<span class="eyebrow">{% trans '토론을 마쳤어요' %}</span>{% elif current %}<span class="eyebrow">{% trans '지금 토론 중인 쟁점' %}</span>
+<strong>{% blocktranslate with number=current.number|stringformat:'02d' %}쟁점 {{ number }}{% endblocktranslate %} · {{ current.issue }}</strong>{% if current.loses or current.question %}
+<dl class="issue-aim">{% if current.loses %}<div><dt>{% trans '잃을 수 있는 것' %}</dt><dd>{{ current.loses }}</dd></div>{% endif %}{% if current.question %}<div><dt>{% trans '확인할 것' %}</dt><dd>{{ current.question }}</dd></div>{% endif %}</dl>{% endif %}{% endif %}
