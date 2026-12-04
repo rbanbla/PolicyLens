@@ -16,10 +16,10 @@ from django.core.management import call_command
 from unittest import skipUnless
 from django.db import connection
 from django.test import SimpleTestCase, TestCase, Client
-from .models import Chunk, Persona, ReviewRun, Source
+from .models import Chunk, IssueNote, Persona, ReviewRun, Source
 from .management.commands.load_sources import PROBE, saved_vectors
 from .management.commands.eval_retrieval import hit_at_5, recall_at_5
-from .agents.memory.context import assigned_claim
+from .agents.memory.context import assigned_claim, numbered_steps
 from .agents.planning import next_phase, next_stage
 from .agents.progress import compare_items, evidence, plain_text
 from .agents.schemas import BASELINE_ITEMS, report
@@ -555,6 +555,16 @@ class ReviewFlowTests(TestCase):
         self.assertIn('쟁점 02 · 새로 부딪힌 조항', review)  # The divider in the chat.
         self.assertNotIn('data-add-note', review)  # The debate is closed.
         self.assertEqual(self.client.post(url, {'cursor': str(len(run.steps))}, **headers).status_code, 400)
+        # Page 5 traces the added note to the caution items that cite its statements; an undebated note says so.
+        said = next(step for step in numbered_steps(run.steps) if step['stage'] == 'debate' and step['moderator']['next'][0]['issue_id'] == f'note-{saved.pk}')
+        run.steps[-1]['result']['items'][0]['target_ids'] = [said['result']['items'][0]['id']]
+        run.save()
+        IssueNote.objects.create(run=run, step=3, during='s1-i1', issue='토론하지 않은 조항', reason='이유', page=1, quote='임차인은 월세를 지원받는다.')
+        proposal = self.client.get(f'/reviews/{run.pk}/?page=proposal').content.decode()
+        cited = numbered_steps(run.steps)[-1]['result']['items'][0]['id']
+        self.assertIn(f'반영한 주의 조항 <a href="#{cited}">01</a>', proposal)
+        self.assertIn('토론하지 않은 메모예요.', proposal)
+        self.assertNotIn('id="note-outcomes"', self.client.get(f'/reviews/{run.pk}/?page=review').content.decode())
 
     def test_a_clause_already_noted_is_not_noted_again(self):
         from .agents.tools.notes import note_issue

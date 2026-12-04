@@ -17,7 +17,7 @@ from .models import ReviewRun
 from .avatars import cast_for, decorate, sample_cast
 from .agents.runner import REPLAY_DELAY, add_note, analyze, advance, baseline, create_run, replay, replay_baseline, skip_issue
 from .agents.planning import ORDER, next_phase, role_count
-from .agents.progress import progress, baseline_text, compare_items, current_issue, display_steps, evidence, is_complete, issue_cards, issue_notes, new_issues
+from .agents.progress import progress, baseline_text, compare_items, current_issue, display_steps, evidence, is_complete, issue_cards, issue_notes, new_issues, note_outcomes
 from .agents.tools.documents import read_pages
 from .integrations.policy_suggest import newest_youth_policies
 from .integrations.transport import dummy_mode
@@ -167,7 +167,7 @@ def review_page(request, run, error='', status=200):
         'phase': page, 'step_number': STEP_NUMBER[page],
         'phase_done': page == 'summary' or ORDER.index(page) < reached, 'phase_ready': page == 'summary' or ORDER.index(page) <= reached,
         'display_steps': steps, 'issues': issues, 'current': current_issue(run), 'new_issues': new_issues(steps), 'notes': issue_notes(run),
-        'evidence': evidence(run),
+        'evidence': evidence(run), 'note_outcomes': note_outcomes(run) if page == 'proposal' and is_complete(run) else [],
         'form_error': error, 'run': run, 'complete': is_complete(run),
         'final': run.steps[-1]['result'] if is_complete(run) else None,
         'cast': [{**role, 'avatar': avatar} for role, avatar in zip(run.analysis.get('roles', []), avatars)],

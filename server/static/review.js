@@ -30,6 +30,7 @@
   let reloading = false;
   let skipQueued = false;  // The user asked to move on; sent as soon as no step is in flight.
   const addQueued = [];  // Notes the user picked to debate, sent the same way.
+  let shownNotes = null;  // The notes HTML last drawn from a status reply.
   const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
   const messageGap = 200;
 
@@ -87,7 +88,9 @@
       skip.textContent = skip.dataset.queued;
     }
     const added = document.getElementById('new-issues');
-    if (added) {
+    // Redraw the notes only when they change: a redraw replays their entrance and closes what the user opened.
+    if (added && state.new_issues_html !== shownNotes) {
+      shownNotes = state.new_issues_html;
       added.innerHTML = state.new_issues_html;
       document.getElementById('new-issues-section').hidden = !state.new_issues_html.trim();
       for (const note of added.querySelectorAll('[data-add-note]')) {

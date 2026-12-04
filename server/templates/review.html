@@ -112,9 +112,26 @@
 {% if phase == 'review' %}<section class="issues-section" id="new-issues-section" {% if not new_issues and not notes %}hidden{% endif %}>
 <div class="section-title">
 <h2>{% trans '사회자의 쟁점 메모' %}</h2>
-<p>{% trans '토론에서 새로 부딪힌 조항이에요. 고른 메모는 원래 쟁점 뒤에 이어서 토론해요.' %}</p>
+<p>{% trans '토론에서 새로 부딪힌 조항이에요.' %}</p>
 </div>
 <div id="new-issues" class="issue-grid">{% include 'new_issues.html' %}</div>
+</section>{% endif %}
+{% if note_outcomes %}<section class="issues-section" id="note-outcomes">
+<div class="section-title">
+<h2>{% trans '토론 중 새로 나온 쟁점' %}</h2>
+<p>{% trans '사회자가 토론에서 메모한 조항이에요. 토론한 메모는 그 발언을 근거로 삼은 주의 조항을 함께 보여줘요.' %}</p>
+</div>
+<div class="issue-grid">{% for note in note_outcomes %}<article class="issue-card">
+<div class="section-heading">
+<span class="issue-number">{% if note.added %}{% blocktranslate with number=note.added.number|stringformat:'02d' %}쟁점 {{ number }}{% endblocktranslate %}{% else %}{% trans '메모' %}{% endif %}</span>
+{% if note.during %}<span class="tag">{% blocktranslate with number=note.during.number|stringformat:'02d' %}쟁점 {{ number }} 토론 중{% endblocktranslate %}</span>{% endif %}
+</div>
+<h3>{{ note.issue }}</h3>
+<p>{{ note.reason }}</p>
+<blockquote>{{ note.quote }}<small>{% blocktranslate with page=note.page %}{{ page }}쪽{% endblocktranslate %}</small>
+</blockquote>
+<p class="note-outcome{% if note.cited_by %} is-cited{% endif %}">{% if note.cited_by %}{% trans '반영한 주의 조항' %} {% for item in note.cited_by %}<a href="#{{ item.id }}">{{ item.number|stringformat:'02d' }}</a>{% endfor %}{% elif note.added %}{% trans '토론했지만 주의 조항으로 고르지 않았어요.' %}{% else %}{% trans '토론하지 않은 메모예요.' %}{% endif %}</p>
+</article>{% endfor %}</div>
 </section>{% endif %}
 <div class="page-action" id="phase-next" {% if not phase_done %}hidden{% endif %}>{% if phase == 'discussion' %}<span class="subtle">{% trans '쟁점 01부터 차례로 토론합니다.' %}</span>
 <a class="primary" href="?page=review&start=1">{% trans '쟁점 토론 보기' %} <span>→</span>

@@ -54,6 +54,19 @@ def issue_notes(run):
             for note in run.notes.order_by('pk')]
 
 
+def note_outcomes(run):
+    # Page 5: each note with the caution items that cite statements made on it. Only a note the user added was debated,
+    # so only those can be traced; the final step may still use an undebated note, but nothing records which.
+    steps = numbered_steps(run.steps)
+    said_on = {item['id']: issue_of(step) for step in steps if step['stage'] == 'debate' and 'moderator' in step for item in step['result']['items']}
+    final = steps[-1]['result']['items'] if steps and steps[-1]['stage'] == 'final' else []
+    notes = issue_notes(run)
+    for note in notes:
+        note['cited_by'] = [{'id': item['id'], 'number': number} for number, item in enumerate(final, 1)
+                            if any(said_on.get(target) == note['id'] for target in item.get('target_ids', []))]
+    return notes
+
+
 def current_issue(run):
     steps = numbered_steps(run.steps)
     issues = numbered_issues(steps + added_issues(run))
