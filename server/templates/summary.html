@@ -1,6 +1,7 @@
 {% load i18n %}<div class="section-title">
 <h2>{% trans '역할 선택' %}</h2>
 <p>{% trans '선택한 역할의 입장에서 쟁점과 주의 조항을 정리합니다.' %}</p>
+<div class="chips criteria">{% trans '역할을 고른 기준' as label %}{% include 'tip.html' with kind='criteria' key='roles' value=label %}</div>
 </div>
 <form method="post" action="{% url 'select' run.pk %}">{% csrf_token %}
 <div class="role-grid deck">{% for role in cast %}<label class="role-card role-{{ forloop.counter0 }}">

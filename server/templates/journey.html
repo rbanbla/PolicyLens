@@ -1,5 +1,5 @@
 {% load i18n %}<nav class="journey" aria-label="{% trans '검토 과정' %}">
-<a href="{% url 'home' %}" {% if run %}class="is-done" data-leave="leave-review"{% else %}aria-current="page"{% endif %}>
+<a href="{% if demo %}{% url 'demo' %}{% else %}{% url 'home' %}{% endif %}" {% if run %}class="is-done" data-leave="leave-review"{% else %}aria-current="page"{% endif %}>
 <b>01</b>
 <span>{% trans '문서 넣기' %}</span>
 </a>

@@ -49,7 +49,7 @@ def issue_notes(run):
     issues = numbered_issues(numbered_steps(run.steps) + added_issues(run))
     debating = next_stage(run.steps) == 'debate'  # Notes can join the debate until it closes.
     return [{'id': f'note-{note.pk}', 'pk': note.pk, 'run': run.pk, 'step': note.step, 'issue': note.issue, 'reason': note.reason, 'page': note.page, 'quote': note.quote,
-             'during': issues.get(note.during), 'added': issues.get(f'note-{note.pk}'), 'can_add': debating and note.added_at is None}
+             'during': issues.get(note.during), 'added': issues.get(f'note-{note.pk}'), 'can_add': debating and note.added_at is None and not run.demo}
             for note in run.notes.order_by('pk')]
 
 
@@ -63,8 +63,9 @@ def current_issue(run):
     pending, said = pending_issue(steps + added_issues(run))
     if pending:
         # The user may move on once the issue has had enough statements; the last issue then ends the debate.
-        return {**issues[pending['id']], 'can_skip': said >= MIN_BEFORE_SKIP and next_stage(run.steps) == 'debate',
-                'remaining': max(MIN_BEFORE_SKIP - said, 0), 'is_last': pending['id'] == list(issues)[-1]}
+        # A played-back demo run cannot be skipped, so it shows no skip bar.
+        return {**issues[pending['id']], 'can_skip': said >= MIN_BEFORE_SKIP and next_stage(run.steps) == 'debate' and not run.demo,
+                'remaining': 0 if run.demo else max(MIN_BEFORE_SKIP - said, 0), 'is_last': pending['id'] == list(issues)[-1]}
     debate = [step for step in steps if step['stage'] == 'debate' and 'moderator' in step]
     return issues[issue_of(debate[-1])] if debate else None
 

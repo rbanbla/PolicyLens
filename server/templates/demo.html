@@ -1,0 +1,20 @@
+{% extends 'home.html' %}{% load i18n %}
+{% block content %}
+<section class="panel latest-panel" data-latest-panel hidden>
+<h2>{% trans '최신 정책 소식' %}</h2>
+<div data-latest data-url="{% url 'latest' %}?demo=1"></div>
+</section>
+<form method="post" class="panel upload-card" data-start data-busy="{% trans '문서의 핵심을 살펴보고 있어요…' %}">
+{% csrf_token %}
+<h2>{% trans '검토할 문서' %}</h2>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<div class="sample-docs">{% for doc in docs %}<button class="sample-doc" name="sample" value="{{ doc.key }}"{% if doc.done %} disabled{% endif %}>
+<span class="file-icon" aria-hidden="true">{% if doc.done %}<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>{% else %}<svg viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"></path><path d="M14 3v5h5M9 13h6M9 17h6"></path></svg>{% endif %}</span>
+<span class="sample-text"><strong>{{ doc.title }}</strong><small>{{ doc.source }}</small></span>
+<span class="sample-state">{% if doc.done %}{% trans '확인 완료' %}{% else %}{% trans '이 문서로 시작' %} →{% endif %}</span>
+</button>{% endfor %}</div>
+<p class="microcopy"><i aria-hidden="true"></i>{% trans '모든 판단에 원문 근거를 함께 표시합니다.' %}</p>
+</form>
+{# Shown while the server analyzes the document: the post holds this page until the review is ready. #}
+{% include 'reading_screen.html' with kind='document' %}
+{% endblock %}

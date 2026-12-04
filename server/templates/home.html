@@ -41,7 +41,7 @@
 <p class="microcopy"><i aria-hidden="true"></i>{% trans '모든 판단에 원문 근거를 함께 표시합니다.' %}</p>
 </form>
 {# The list sits outside the upload form; its start buttons submit this separate form so the upload checks do not apply. #}
-<form id="latest-start" method="post" hidden data-busy="{% trans '문서의 핵심을 살펴보고 있어요…' %}">{% csrf_token %}</form>
+<form id="latest-start" method="post" hidden data-start data-busy="{% trans '문서의 핵심을 살펴보고 있어요…' %}">{% csrf_token %}</form>
 {# Shown while the server analyzes the document: the post holds this page until the review is ready. #}
 {% include 'reading_screen.html' with kind='document' %}
 {% endblock %}

@@ -61,17 +61,18 @@ window.addEventListener('pageshow', event => {
 });
 if (!document.querySelector('[data-reading]')?.hidden) showReading();  // Drawn open by the server; start the tips.
 
+// A picked news item or demo document starts the analysis in this post.
+document.querySelectorAll('[data-start]').forEach(start => start.addEventListener('submit', event => {
+  // Block a second start while the first one is analyzed; disabling the button would drop its value.
+  if (start.dataset.sent) return event.preventDefault();
+  start.dataset.sent = '1';
+  event.submitter.textContent = start.dataset.busy;
+  showReading();
+}));
+
 (() => {
   const box = document.querySelector('[data-latest]');
   if (!box) return;
-  const start = document.getElementById('latest-start');
-  start.addEventListener('submit', event => {
-    // Block a second start while the first one is analyzed; disabling the button would drop its value.
-    if (start.dataset.sent) return event.preventDefault();
-    start.dataset.sent = '1';
-    event.submitter.textContent = start.dataset.busy;
-    showReading();
-  });
   // Loaded after the page, so a slow briefing API never holds up the upload form; with no policies the panel stays hidden.
   fetch(box.dataset.url, {credentials: 'same-origin'})
     .then(response => response.ok ? response.text() : '')

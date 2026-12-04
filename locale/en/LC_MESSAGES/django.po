@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 01:48-0600\n"
+"POT-Creation-Date: 2026-12-04 01:49-0600\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -28,7 +28,7 @@ msgstr "Sorting the issues"
 #: server/agents/progress.py:8 server/templates/home.html:13
 #: server/templates/journey.html:20 server/templates/journey.html:35
 #: server/templates/review.html:22 server/templates/review.html:23
-#: server/templates/review.html:57
+#: server/templates/review.html:58
 msgid "쟁점 토론"
 msgstr "Issue debate"
 
@@ -44,93 +44,97 @@ msgstr "Closing the debate"
 msgid "주의 조항 정리"
 msgstr "Compiling clauses to watch"
 
-#: server/agents/progress.py:158
+#: server/agents/progress.py:159
 #, python-format
 msgid "영향: %(text)s"
 msgstr "Impact: %(text)s"
 
-#: server/agents/progress.py:158
+#: server/agents/progress.py:159
 #, python-format
 msgid "내 해석: %(text)s"
 msgstr "My reading: %(text)s"
 
-#: server/agents/progress.py:158
+#: server/agents/progress.py:159
 #, python-format
 msgid "확인할 것: %(text)s"
 msgstr "What to check: %(text)s"
 
-#: server/agents/progress.py:159
+#: server/agents/progress.py:160
 #, python-format
 msgid "물어볼 질문: %(text)s"
 msgstr "Question to ask: %(text)s"
 
-#: server/agents/progress.py:159
+#: server/agents/progress.py:160
 #, python-format
 msgid "불확실한 부분: %(text)s"
 msgstr "Uncertainty: %(text)s"
 
-#: server/agents/progress.py:167
+#: server/agents/progress.py:168
 #, python-format
 msgid "원문(%(page)s쪽): %(quote)s"
 msgstr "Source text (p. %(page)s): %(quote)s"
 
-#: server/agents/progress.py:167
+#: server/agents/progress.py:168
 #, python-format
 msgid "원문: %(quote)s"
 msgstr "Source text: %(quote)s"
 
-#: server/agents/progress.py:170
+#: server/agents/progress.py:171
 #, python-format
 msgid "갈리는 표현: \"%(text)s\""
 msgstr "Disputed wording: \"%(text)s\""
 
-#: server/agents/progress.py:173
+#: server/agents/progress.py:174
 msgid "상대"
 msgstr "The other side"
 
-#: server/agents/progress.py:174
+#: server/agents/progress.py:175
 #, python-format
 msgid "%(name)s의 해석: %(text)s"
 msgstr "How %(name)s reads it: %(text)s"
 
-#: server/agents/runner.py:27
+#: server/agents/runner.py:28
 msgid "정책 검토"
 msgstr "Policy review"
 
-#: server/agents/runner.py:34
+#: server/agents/runner.py:35
 msgid "모델 API 키와 모델 이름을 .env에 설정하세요."
 msgstr "Set the model API key and model name in .env."
 
-#: server/agents/runner.py:36
+#: server/agents/runner.py:37
 msgid "모델 제공자 설정이 변경되었습니다. 새 검토를 시작하세요."
 msgstr "The model provider setting has changed. Start a new review."
 
-#: server/agents/runner.py:41
+#: server/agents/runner.py:42
 msgid "모델 응답이 완료되지 않았습니다. 다시 시도하세요."
 msgstr "The model did not finish its response. Try again."
 
-#: server/agents/runner.py:108
+#: server/agents/runner.py:109
 msgid "이해가 다른 역할을 둘 이상 찾지 못했습니다. "
 msgstr "Could not find two or more roles with different interests. "
 
-#: server/agents/runner.py:224
+#: server/agents/runner.py:225
 msgid "모든 쟁점의 토론을 마쳤어요."
 msgstr "Every issue has been debated."
 
-#: server/agents/runner.py:265
+#: server/agents/runner.py:278
+msgid "미리 만든 데모 토론은 쟁점을 넘기거나 메모를 더할 수 없어요."
+msgstr "This demo debate was prepared in advance, so issues cannot be skipped or notes added."
+
+#: server/agents/runner.py:285
 #, python-format
 msgid "발언이 %(n)s개 이상 나온 쟁점만 넘길 수 있어요."
 msgstr "You can move on once the issue has at least %(n)s statements."
 
-#: server/agents/runner.py:266
+#: server/agents/runner.py:286
 msgid "사용자가 충분하다고 보고 다음 쟁점으로 넘겼어요."
 msgstr "You decided this was enough and moved on to the next issue."
 
-#: server/agents/runner.py:273
+#: server/agents/runner.py:294
 msgid "토론이 끝났거나 이미 추가한 메모예요."
 msgstr "The debate has ended or this note was already added."
 
-#: server/agents/runner.py:286
+#: server/agents/runner.py:307
 msgid "모델 응답이 비어 있습니다. 다시 시도하세요."
 msgstr "The model response was empty. Try again."
 
@@ -158,15 +162,15 @@ msgstr "Burden shifting"
 msgid "누락"
 msgstr "Omission"
 
-#: server/agents/schemas.py:15
+#: server/agents/schemas.py:15 server/templates/tip.html:1
 msgid "높음"
 msgstr "High"
 
-#: server/agents/schemas.py:15
+#: server/agents/schemas.py:15 server/templates/tip.html:1
 msgid "중간"
 msgstr "Medium"
 
-#: server/agents/schemas.py:15
+#: server/agents/schemas.py:15 server/templates/tip.html:1
 msgid "낮음"
 msgstr "Low"
 
@@ -348,11 +352,11 @@ msgstr "Korea.kr policy briefing lookup failed: %(reason)s"
 msgid "모델 응답이 비어 있습니다."
 msgstr "The model response was empty."
 
-#: server/models.py:42
+#: server/models.py:43
 msgid "정책"
 msgstr "policy"
 
-#: server/models.py:42
+#: server/models.py:43
 msgid "의견"
 msgstr "opinion"
 
@@ -436,6 +440,31 @@ msgstr "Issue under debate"
 msgid "쟁점 %(number)s"
 msgstr "Issue %(number)s"
 
+#: server/templates/demo.html:4
+msgid "최신 정책 소식"
+msgstr "Recent policy news"
+
+#: server/templates/demo.html:7 server/templates/home.html:35
+#: server/templates/home.html:44
+msgid "문서의 핵심을 살펴보고 있어요…"
+msgstr "Reading the key points of your document…"
+
+#: server/templates/demo.html:9
+msgid "검토할 문서"
+msgstr "Documents to review"
+
+#: server/templates/demo.html:14
+msgid "확인 완료"
+msgstr "Reviewed"
+
+#: server/templates/demo.html:14
+msgid "이 문서로 시작"
+msgstr "Start with this document"
+
+#: server/templates/demo.html:16 server/templates/home.html:41
+msgid "모든 판단에 원문 근거를 함께 표시합니다."
+msgstr "Every judgement shows its source text."
+
 #: server/templates/evidence.html:3
 msgid "에이전트가 참고한 서버 자료"
 msgstr "Server sources the agents used"
@@ -484,10 +513,6 @@ msgstr "Start from a recent policy"
 msgid "문서 파일을 선택하거나 본문을 붙여넣어 주세요."
 msgstr "Choose a document file or paste the text."
 
-#: server/templates/home.html:35 server/templates/home.html:44
-msgid "문서의 핵심을 살펴보고 있어요…"
-msgstr "Reading the key points of your document…"
-
 #: server/templates/home.html:35 server/templates/reading_screen.html:28
 msgid "문서 분량에 따라 잠시 걸릴 수 있어요."
 msgstr "This can take a moment, depending on the length."
@@ -512,10 +537,6 @@ msgstr "Paste the full text of the document to review."
 msgid "분석 시작"
 msgstr "Start analysis"
 
-#: server/templates/home.html:41
-msgid "모든 판단에 원문 근거를 함께 표시합니다."
-msgstr "Every judgement shows its source text."
-
 #: server/templates/issue_cards.html:11 server/templates/review_steps.html:67
 msgid "내 입장"
 msgstr "My position"
@@ -524,7 +545,7 @@ msgstr "My position"
 msgid "관련 낮음"
 msgstr "Low relevance"
 
-#: server/templates/issue_cards.html:14 server/templates/summary.html:20
+#: server/templates/issue_cards.html:14 server/templates/summary.html:21
 msgid "옆으로 넘겨 역할 보기"
 msgstr "Swipe to see each role"
 
@@ -725,125 +746,145 @@ msgstr "Clauses the roles read differently."
 msgid "각 역할이 앞사람의 발언에 답하며 쟁점을 좁힙니다."
 msgstr "Each role answers the one before it and narrows the issue."
 
-#: server/templates/review.html:24 server/templates/review.html:124
+#: server/templates/review.html:24 server/templates/review.html:125
 msgid "토론을 바탕으로 내 역할에 불리할 수 있는 조항을 정리합니다."
 msgstr "From the debate, we list the clauses that could hurt your role."
 
-#: server/templates/review.html:26 server/templates/summary.html:11
+#: server/templates/review.html:25
+msgid "쟁점을 고른 기준"
+msgstr "How issues are chosen"
+
+#: server/templates/review.html:25
+msgid "주의 조항을 고른 기준"
+msgstr "How clauses are chosen"
+
+#: server/templates/review.html:25
+msgid "위험도 기준"
+msgstr "How risk is rated"
+
+#: server/templates/review.html:27 server/templates/summary.html:12
 msgid "내 역할"
 msgstr "My role"
 
-#: server/templates/review.html:33
+#: server/templates/review.html:34
 msgid "문서 분석 재시도"
 msgstr "Retry document analysis"
 
-#: server/templates/review.html:49
+#: server/templates/review.html:50
 msgid "쟁점과 역할별 입장을 정리하고 있어요."
 msgstr "Sorting the issues and each role's position."
 
-#: server/templates/review.html:58
+#: server/templates/review.html:59
 #, python-format
 msgid "AI · %(counter)s개의 관점"
 msgid_plural "AI · %(counter)s개의 관점"
 msgstr[0] "AI · %(counter)s perspective"
 msgstr[1] "AI · %(counter)s perspectives"
 
-#: server/templates/review.html:67
+#: server/templates/review.html:68
 msgid "서로의 입장이 만나면<br>문서가 더 선명해져요."
 msgstr "When positions meet,<br>the document gets clearer."
 
-#: server/templates/review.html:74
+#: server/templates/review.html:75
 msgid "입장을 작성 중"
 msgstr "Writing a position"
 
-#: server/templates/review.html:87
+#: server/templates/review.html:88
 msgid "주의 조항 목록"
 msgstr "Clauses to watch"
 
-#: server/templates/review.html:89 server/templates/tip.html:1
+#: server/templates/review.html:90 server/templates/tip.html:1
 #, python-format
 msgid "주의 %(label)s"
 msgstr "Caution: %(label)s"
 
-#: server/templates/review.html:102
+#: server/templates/review.html:103
 msgid "토론 내용을 주의 조항으로 정리하고 있어요."
 msgstr "Turning the debate into clauses to watch."
 
-#: server/templates/review.html:105 server/templates/review.html:107
+#: server/templates/review.html:106 server/templates/review.html:108
 msgid "이 단계의 검토가 끝났어요."
 msgstr "This step's review is done."
 
-#: server/templates/review.html:105
+#: server/templates/review.html:106
 msgid "앞선 검토가 끝나면 이어서 살펴볼 수 있어요."
 msgstr "Once the earlier review is done, you can continue."
 
-#: server/templates/review.html:105
+#: server/templates/review.html:106
 msgid "준비되면 이어서 살펴볼게요."
 msgstr "We will continue when you are ready."
 
-#: server/templates/review.html:107
+#: server/templates/review.html:108
 #, python-brace-format
 msgid "{name}의 입장을 살펴보고 있어요."
 msgstr "Reading the position of {name}."
 
-#: server/templates/review.html:107
+#: server/templates/review.html:108
+msgid "주의할 조항을 미리 정리하고 있어요."
+msgstr "Drafting the clauses to watch in the meantime."
+
+#: server/templates/review.html:108
+msgid "주의할 조항이 준비됐어요."
+msgstr "The clauses to watch are ready."
+
+#: server/templates/review.html:108
 msgid "연결 상태를 확인한 후 다시 이어서 살펴봐 주세요."
 msgstr "Check your connection, then continue."
 
-#: server/templates/review.html:107
+#: server/templates/review.html:108
 msgid "잠시 멈췄어요. 다시 이어서 살펴볼 수 있어요."
 msgstr "Paused for a moment. You can pick up where you left off."
 
-#: server/templates/review.html:107
+#: server/templates/review.html:108
 msgid "연결이 잠시 끊겼어요. 다시 시작하면 저장된 입장부터 이어집니다."
 msgstr ""
 "The connection dropped for a moment. Restart to continue from the saved "
 "positions."
 
-#: server/templates/review.html:107
+#: server/templates/review.html:108
 msgid "잠시 멈췄어요. 나눈 입장은 저장되어 있어요."
 msgstr "Paused for a moment. The positions shared so far are saved."
 
-#: server/templates/review.html:107 server/templates/review.html:108
+#: server/templates/review.html:108 server/templates/review.html:109
 msgid "이어서 다시 살펴보기"
 msgstr "Resume the review"
 
-#: server/templates/review.html:108
+#: server/templates/review.html:109
 msgid "검토 이어가기"
 msgstr "Continue the review"
 
-#: server/templates/review.html:110
+#: server/templates/review.html:111
 msgid "앞선 검토로 돌아가기"
 msgstr "Back to the earlier review"
 
-#: server/templates/review.html:112
+#: server/templates/review.html:113
 msgid "버튼을 누를 때마다 한 입장씩 확인할 수 있어요."
 msgstr "Each button press reveals one position."
 
-#: server/templates/review.html:117
+#: server/templates/review.html:118
 msgid "사회자의 쟁점 메모"
 msgstr "The moderator's issue notes"
 
-#: server/templates/review.html:118
+#: server/templates/review.html:119
 msgid ""
 "토론에서 새로 부딪힌 조항이에요. 고른 메모는 원래 쟁점 뒤에 이어서 토론해요."
 msgstr ""
 "Clauses that newly came into conflict during the debate. Notes you pick are "
 "debated after the original issues."
 
-#: server/templates/review.html:122
+#: server/templates/review.html:123
 msgid "쟁점 01부터 차례로 토론합니다."
 msgstr "The debate goes through the issues from 01."
 
-#: server/templates/review.html:123
+#: server/templates/review.html:124
 msgid "쟁점 토론 보기"
 msgstr "View issue debate"
 
-#: server/templates/review.html:125
+#: server/templates/review.html:126
 msgid "주의 조항 보기"
 msgstr "View clauses to watch"
 
-#: server/templates/review.html:126
+#: server/templates/review.html:127
 msgid ""
 "AI가 정리한 내용이고, 쪽 번호는 파일의 쪽 순서라 문서에 인쇄된 번호와 다를 "
 "수 있어요. 법률·세무 자문이 아니니 공식 기관에서 확인하세요."
@@ -852,15 +893,19 @@ msgstr ""
 "they may differ from the numbers printed in the document. This is not legal "
 "or tax advice, so check with an official agency."
 
-#: server/templates/review.html:127
+#: server/templates/review.html:128
+msgid "다른 문서로 확인해보기"
+msgstr "Try another document"
+
+#: server/templates/review.html:128
 msgid "새 문서 살펴보기"
 msgstr "Review a new document"
 
-#: server/templates/review.html:130
+#: server/templates/review.html:131
 msgid "단일 프롬프트 답변과 비교해 평가할 수 있어요."
 msgstr "You can rate this against a single-prompt answer."
 
-#: server/templates/review.html:131
+#: server/templates/review.html:132
 msgid "두 결과 비교하기"
 msgstr "Compare the two results"
 
@@ -1009,40 +1054,44 @@ msgstr "Choose a role"
 msgid "선택한 역할의 입장에서 쟁점과 주의 조항을 정리합니다."
 msgstr "Issues and clauses to watch are sorted from the role you choose."
 
-#: server/templates/summary.html:15
+#: server/templates/summary.html:4
+msgid "역할을 고른 기준"
+msgstr "How roles are chosen"
+
+#: server/templates/summary.html:16
 msgid "문서에 직접 언급되지 않은 역할이에요."
 msgstr "The document does not mention this role directly."
 
-#: server/templates/summary.html:16
+#: server/templates/summary.html:17
 msgid "얻는 것"
 msgstr "Gains"
 
-#: server/templates/summary.html:17
+#: server/templates/summary.html:18
 msgid "부담"
 msgstr "Burdens"
 
-#: server/templates/summary.html:21
+#: server/templates/summary.html:22
 #, python-format
 msgid "%(selected)s의 입장에서 검토하고 있어요."
 msgstr "Reviewing as %(selected)s."
 
-#: server/templates/summary.html:22
+#: server/templates/summary.html:23
 msgid "쟁점 찾기 보기"
 msgstr "View the issues"
 
-#: server/templates/summary.html:23
+#: server/templates/summary.html:24
 msgid "역할은 한 번 고르면 바꿀 수 없어요."
 msgstr "Once chosen, the role cannot be changed."
 
-#: server/templates/summary.html:24
+#: server/templates/summary.html:25
 msgid "이 역할로 시작"
 msgstr "Start with this role"
 
-#: server/templates/summary.html:27
+#: server/templates/summary.html:28
 msgid "역할의 시각은 AI가 지어낸 가상 인물을 참고했어요."
 msgstr "Role perspectives draw on fictional people invented by AI."
 
-#: server/templates/summary.html:27
+#: server/templates/summary.html:28
 msgid ""
 "역할의 시각은 NVIDIA Nemotron-Personas-Korea(CC BY 4.0)의 합성 페르소나를 참"
 "고했어요."
@@ -1050,25 +1099,66 @@ msgstr ""
 "Role perspectives draw on synthetic personas from NVIDIA Nemotron-Personas-"
 "Korea (CC BY 4.0)."
 
-#: server/templates/summary.html:27
+#: server/templates/summary.html:28
 msgid "캐릭터: DiceBear Notionists(CC0)"
 msgstr "Characters: DiceBear Notionists (CC0)"
 
-#: server/templates/summary.html:28
+#: server/templates/summary.html:29
 msgid "함께 영향을 받는 사람들"
 msgstr "Others also affected"
 
 #: server/templates/tip.html:1
-msgid "영향이 크고, 한번 정해지면 되돌리기 어려워요."
-msgstr "A large effect that is hard to undo once decided."
+msgid ""
+"문서가 돈·혜택·의무·결정권을 나눠 주거나 그 결과를 직접 받는 집단 가운데, 이"
+"해가 서로 다른 2~3곳을 골라요. 혜택을 받는 쪽, 부담하는 쪽, 집행하는 쪽이 섞"
+"이게 하고, 문서에 이름이 없어도 조항의 영향을 직접 받으면 넣어요."
+msgstr ""
+"Among the groups the document gives money, benefits, duties or decisions to, "
+"or that bear the result directly, we pick 2–3 whose interests differ. We mix "
+"those who benefit, those who pay and those who run it, and include a group "
+"the document does not name if a clause affects it directly."
 
 #: server/templates/tip.html:1
-msgid "영향은 있지만 높음보다 작거나, 나중에 바로잡을 여지가 있어요."
-msgstr "Some effect, smaller than high or still open to correction later."
+msgid ""
+"돈·자격·의무·기한을 정하는 조항을 문서 끝까지 훑은 뒤, 내 역할이 잃을 수 있"
+"는 것이 크고 다른 역할과 이해가 부딪히는 조항을 최대 3개 골라요. 직접 관련된 "
+"역할이 둘 이상인 조항만 쟁점이 돼요."
+msgstr ""
+"We scan every clause that sets money, eligibility, duties or deadlines, then "
+"pick up to 3 where your role could lose the most and other roles' interests "
+"clash with yours. A clause becomes an issue only if at least two roles are "
+"directly involved."
 
 #: server/templates/tip.html:1
-msgid "영향이 작거나 쉽게 바로잡을 수 있어요."
-msgstr "A small effect, or easy to correct."
+msgid ""
+"토론에서 역할마다 다르게 읽은 조항 가운데 내 역할에 불리할 수 있는 것을 먼저 "
+"골라요. 해석이 같아도 영향이 크거나 조건·기한을 놓치면 위험한 조항, 토론하지 "
+"않았어도 환수·자격 상실처럼 잃는 것이 큰 조항은 넣어요."
+msgstr ""
+"First come clauses the roles read differently in the debate that could work "
+"against your role. Clauses read the same way are added if their impact is "
+"large or a missed condition or deadline is risky, and undebated clauses are "
+"added if the loss is large, such as clawback or losing eligibility."
+
+#: server/templates/tip.html:1
+msgid "내 역할이 그 조항에서 잃을 수 있는 것으로 매겨요."
+msgstr "Rated by what your role could lose under the clause."
+
+#: server/templates/tip.html:1
+msgid "미리 챙겨도 막기 어렵고, 돈·자격·선정 기회를 잃으면 되돌리기 어려워요."
+msgstr ""
+"Hard to prevent even with care, and lost money, eligibility or a selection "
+"chance is hard to get back."
+
+#: server/templates/tip.html:1
+msgid "잃는 것이 있어도 서류·기한을 미리 챙기면 막을 수 있어요."
+msgstr ""
+"There is something to lose, but preparing documents and keeping deadlines "
+"can prevent it."
+
+#: server/templates/tip.html:1
+msgid "불편하거나 불확실한 정도예요."
+msgstr "Only inconvenience or uncertainty."
 
 #: server/templates/tip.html:1
 msgid "같은 조항이 역할에 따라 유리하게도 불리하게도 작용해요."
@@ -1112,32 +1202,45 @@ msgstr "Up to 10MB · 80 pages · 100,000 characters"
 msgid "파일 대신 텍스트 붙여넣기"
 msgstr "Paste text instead of a file"
 
-#: server/views.py:21
+#: server/views.py:26
 msgid "다른 요청에서 단계가 진행되었습니다. 저장된 상태에서 다시 시작하세요."
 msgstr ""
 "This review already moved on in another tab or request. Start again from the "
 "saved state."
 
-#: server/views.py:69
+#: server/views.py:91
 msgid "선택한 정책을 다시 찾지 못했습니다. 목록을 새로 불러와 주세요."
 msgstr "Could not find the selected policy again. Please reload the list."
 
-#: server/views.py:126
+#: server/views.py:119
+msgid "문서를 다시 골라 주세요."
+msgstr "Please choose a document again."
+
+#: server/views.py:189
 msgid "자신의 입장을 선택해 주세요."
 msgstr "Please choose your position."
 
-#: server/views.py:158
+#: server/views.py:221
 msgid "먼저 자신의 입장을 선택하세요."
 msgstr "Choose your position first."
 
-#: server/views.py:173
+#: server/views.py:237
 msgid "서버가 다른 작업을 저장 중입니다. 잠시 후 다시 시작하세요."
 msgstr "The server is saving another job. Try again in a moment."
 
-#: server/views.py:225
+#: server/views.py:289
 msgid "단일 프롬프트"
 msgstr "Single prompt"
 
-#: server/views.py:253
+#: server/views.py:318
 msgid "더 도움이 된 결과를 선택해 주세요."
 msgstr "Please choose the more helpful result."
+
+#~ msgid "영향이 크고, 한번 정해지면 되돌리기 어려워요."
+#~ msgstr "A large effect that is hard to undo once decided."
+
+#~ msgid "영향은 있지만 높음보다 작거나, 나중에 바로잡을 여지가 있어요."
+#~ msgstr "Some effect, smaller than high or still open to correction later."
+
+#~ msgid "영향이 작거나 쉽게 바로잡을 수 있어요."
+#~ msgstr "A small effect, or easy to correct."

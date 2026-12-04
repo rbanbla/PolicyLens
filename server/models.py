@@ -19,6 +19,7 @@ class ReviewRun(models.Model):
     provider = models.CharField(max_length=500)
     error = models.TextField(blank=True)
     language = models.CharField(max_length=2, default='ko')
+    demo = models.CharField(max_length=20, blank=True)  # The demo document whose saved full run this run plays back instead of calling the model.
     created_at = models.DateTimeField(auto_now_add=True)
 
 

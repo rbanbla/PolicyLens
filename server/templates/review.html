@@ -22,6 +22,7 @@
 <span class="kicker{% if phase == 'proposal' %} is-risk{% endif %}">STEP 0{{ step_number }} · {% if phase == 'discussion' %}{% trans '쟁점 찾기' %}{% elif phase == 'review' %}{% trans '쟁점 토론' %}{% else %}{% trans '주의 조항' %}{% endif %}</span>
 <h1>{% if phase == 'discussion' %}{% if issues.items %}{% blocktranslate count counter=issues.items|length %}쟁점 {{ counter }}개{% plural %}쟁점 {{ counter }}개{% endblocktranslate %}{% else %}{% trans '쟁점 찾기' %}{% endif %}{% elif phase == 'review' %}{% trans '쟁점 토론' %}{% elif final.items %}{% blocktranslate count counter=final.items|length %}주의할 조항 {{ counter }}개{% plural %}주의할 조항 {{ counter }}개{% endblocktranslate %}{% else %}{% trans '주의 조항' %}{% endif %}</h1>
 <p class="lead">{% if phase == 'discussion' %}{% trans '역할마다 해석이 갈리는 조항입니다.' %}{% elif phase == 'review' %}{% trans '각 역할이 앞사람의 발언에 답하며 쟁점을 좁힙니다.' %}{% elif final.summary %}{{ final.summary }}{% else %}{% trans '토론을 바탕으로 내 역할에 불리할 수 있는 조항을 정리합니다.' %}{% endif %}</p>
+{% if phase != 'review' %}<div class="chips criteria">{% if phase == 'discussion' %}{% trans '쟁점을 고른 기준' as label %}{% include 'tip.html' with kind='criteria' key='issues' value=label %}{% else %}{% trans '주의 조항을 고른 기준' as label %}{% include 'tip.html' with kind='criteria' key='final' value=label %}{% endif %}{% trans '위험도 기준' as label %}{% include 'tip.html' with kind='criteria' key='priority' value=label %}</div>{% endif %}
 </div>
 <div class="me-chip"><span class="ava"><img src="{{ my_avatar }}" alt=""></span><span><small>{% trans '내 역할' %}</small><strong>{{ selected }}</strong></span></div>
 </section>
@@ -104,7 +105,7 @@
 <div class="run-controls">
 <p id="review-progress" class="subtle" role="status">{% if phase_done %}{% trans '이 단계의 검토가 끝났어요.' %}{% elif not phase_ready %}{% trans '앞선 검토가 끝나면 이어서 살펴볼 수 있어요.' %}{% else %}{% trans '준비되면 이어서 살펴볼게요.' %}{% endif %}</p>
 <p id="review-error" class="error" role="alert">{{ run.error }}</p>
-{% if not phase_done and phase_ready %}<form id="review-runner" method="post" action="{% url 'step' run.pk %}" data-status-url="{% url 'status' run.pk %}" data-skip-url="{% url 'skip' run.pk %}" data-phase="{{ phase }}" data-typing="{% trans '{name}의 입장을 살펴보고 있어요.' %}" data-done="{% trans '이 단계의 검토가 끝났어요.' %}" data-unreachable="{% trans '연결 상태를 확인한 후 다시 이어서 살펴봐 주세요.' %}" data-paused="{% trans '잠시 멈췄어요. 다시 이어서 살펴볼 수 있어요.' %}" data-offline="{% trans '연결이 잠시 끊겼어요. 다시 시작하면 저장된 입장부터 이어집니다.' %}" data-saved="{% trans '잠시 멈췄어요. 나눈 입장은 저장되어 있어요.' %}" data-retry="{% trans '이어서 다시 살펴보기' %}">{% csrf_token %}<input type="hidden" name="cursor" value="{{ run.steps|length }}">
+{% if not phase_done and phase_ready %}<form id="review-runner" method="post" action="{% url 'step' run.pk %}" data-status-url="{% url 'status' run.pk %}" data-skip-url="{% url 'skip' run.pk %}" data-phase="{{ phase }}" data-typing="{% trans '{name}의 입장을 살펴보고 있어요.' %}" data-done="{% trans '이 단계의 검토가 끝났어요.' %}" data-preparing="{% trans '주의할 조항을 미리 정리하고 있어요.' %}" data-prepared="{% trans '주의할 조항이 준비됐어요.' %}" data-unreachable="{% trans '연결 상태를 확인한 후 다시 이어서 살펴봐 주세요.' %}" data-paused="{% trans '잠시 멈췄어요. 다시 이어서 살펴볼 수 있어요.' %}" data-offline="{% trans '연결이 잠시 끊겼어요. 다시 시작하면 저장된 입장부터 이어집니다.' %}" data-saved="{% trans '잠시 멈췄어요. 나눈 입장은 저장되어 있어요.' %}" data-retry="{% trans '이어서 다시 살펴보기' %}">{% csrf_token %}<input type="hidden" name="cursor" value="{{ run.steps|length }}">
 <button class="secondary">{% if run.error %}{% trans '이어서 다시 살펴보기' %}{% else %}{% trans '검토 이어가기' %}{% endif %}</button>
 </form>{% endif %}
 {% if not phase_ready %}<a class="secondary" href="?page={% if phase == 'review' %}discussion{% else %}review{% endif %}">{% trans '앞선 검토로 돌아가기' %}</a>{% endif %}
@@ -124,7 +125,7 @@
 </a>{% elif phase == 'review' %}<span class="subtle">{% trans '토론을 바탕으로 내 역할에 불리할 수 있는 조항을 정리합니다.' %}</span>
 <a class="primary" href="?page=proposal&start=1">{% trans '주의 조항 보기' %} <span>→</span>
 </a>{% else %}<span class="subtle">{% trans 'AI가 정리한 내용이고, 쪽 번호는 파일의 쪽 순서라 문서에 인쇄된 번호와 다를 수 있어요. 법률·세무 자문이 아니니 공식 기관에서 확인하세요.' %}</span>
-<a class="primary" href="{% url 'home' %}">{% trans '새 문서 살펴보기' %} <span>↗</span>
+{% if demo %}<a class="primary" href="{% url 'demo' %}">{% trans '다른 문서로 확인해보기' %} <span>↗</span>{% else %}<a class="primary" href="{% url 'home' %}">{% trans '새 문서 살펴보기' %} <span>↗</span>{% endif %}
 </a>{% endif %}</div>
 {% if phase == 'proposal' and complete %}<div class="page-action is-plain">
 <span class="subtle">{% trans '단일 프롬프트 답변과 비교해 평가할 수 있어요.' %}</span>

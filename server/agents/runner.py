@@ -17,6 +17,7 @@ from ..integrations import transport
 from ..models import IssueNote, ReviewRun, Source
 
 MAX_TOOL_ROUNDS = 3
+REPLAY_DELAY = 0.6  # Seconds a demo run waits per saved step, so the wait screens and typing dots still show, under a second with page loads.
 # 2026-11-30 trial: low cut a statement from 5.7s to 3.7s and statements still answered each other; the moderator lost track below the default.
 REASONING = {'debate': 'low'}
 
@@ -258,8 +259,27 @@ def debate(run):
     save_step(run, {'stage': 'debate', 'role': role, 'result': result, 'moderator': decision, **({'evidence': found, 'search': search} if search else {})})
     save_notes(run, notes, len(run.steps))
 
+def replay(run, saved):
+    # A demo run plays back the steps a full run of the same document and role saved ahead (manage.py build_demo).
+    time.sleep(REPLAY_DELAY)
+    number = len(run.steps) + 1
+    save_step(run, saved['steps'][number - 1])
+    save_notes(run, [note for note in saved['notes'] if note['step'] == number], number)
+
+def replay_baseline(run, saved):
+    run.baseline, run.baseline_items = saved['baseline'], saved['baseline_items']
+    run.evaluation = {'pipeline': random.choice('AB')}
+    run.error = ''
+    run.save(update_fields=['baseline', 'baseline_items', 'evaluation', 'error'])
+
+def fixed(run):
+    # A played-back run only has the saved debate, so the user cannot change its course.
+    if run.demo:
+        raise ValueError(gettext('미리 만든 데모 토론은 쟁점을 넘기거나 메모를 더할 수 없어요.'))
+
 def skip_issue(run):
     # The user ends the current issue without a model call, once it has had enough statements to judge.
+    fixed(run)
     issue, said = pending_issue(history(run, 'debate')) if next_stage(run.steps) == 'debate' else (None, 0)
     if issue is None or said < MIN_BEFORE_SKIP:
         raise ValueError(gettext('발언이 %(n)s개 이상 나온 쟁점만 넘길 수 있어요.') % {'n': MIN_BEFORE_SKIP})
@@ -269,6 +289,7 @@ def skip_issue(run):
 
 def add_note(run, pk):
     # The user picks a note to debate after the issues picked up front; the closing step settles what was debated, so only before it.
+    fixed(run)
     if next_stage(run.steps) != 'debate' or not run.notes.filter(pk=pk, added_at__isnull=True).update(added_at=timezone.now()):
         raise ValueError(gettext('토론이 끝났거나 이미 추가한 메모예요.'))
 

@@ -103,8 +103,26 @@
     if (animate && !reducedMotion) await delay(350);
     typing.hidden = true;
     await display(state, animate);
-    if (!response.ok) throw new Error(state.message || state.error || text.paused);
+    if (!response.ok) throw Object.assign(new Error(state.message || state.error || text.paused), {status: response.status});
     return state;
+  }
+  async function prepareNext(state) {
+    // After the debate the user has nothing left to decide, so the caution step runs while they read; the next page then waits only for what is left.
+    label.textContent = text.preparing;
+    try {
+      while (state.next_phase === 'proposal') {
+        const response = await fetch(form.action, {
+          method: 'POST', body: new FormData(form), credentials: 'same-origin',
+          headers: {Accept: 'application/json'}, cache: 'no-store'
+        });
+        state = await response.json();
+        if (!response.ok) break;  // The next page retries the step and shows the error there.
+        cursor.value = String(state.cursor);
+      }
+    } catch {
+      // Left the page or lost the connection: the next page picks up from the saved steps.
+    }
+    label.textContent = state.next_phase === 'proposal' ? text.done : text.prepared;
   }
   async function start(event) {
     if (event) event.preventDefault();
@@ -113,6 +131,7 @@
     button.disabled = true;
     button.hidden = true;
     error.textContent = '';
+    let waits = 0;
     try {
       let state = await request(form.dataset.statusUrl);
       while (state.next_phase === phase) {
@@ -126,7 +145,15 @@
           continue;
         }
         showTyping(state);
-        state = await request(form.action, {method: 'POST', body: new FormData(form)}, true);
+        try {
+          state = await request(form.action, {method: 'POST', body: new FormData(form)}, true);
+          waits = 0;
+        } catch (problem) {
+          // 409: the step was already taken (drafted ahead on the previous page, or another tab); 503: SQLite is still saving it.
+          if (![409, 503].includes(problem.status) || ++waits > 60) throw problem;
+          await delay(2000);
+          state = await request(form.dataset.statusUrl);
+        }
       }
       label.textContent = text.done;
       form.hidden = true;
@@ -134,6 +161,8 @@
       if (phase === 'proposal') {
         reloading = true;  // The finished page is drawn by the server; keep the wait screen until it arrives.
         window.location.reload();
+      } else if (state.next_phase === 'proposal') {
+        prepareNext(state);
       }
     } catch (problem) {
       error.textContent = problem instanceof TypeError

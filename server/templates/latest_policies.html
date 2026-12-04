@@ -11,7 +11,7 @@
 <div class="policy-text">{{ policy.text }}</div>
 <div class="policy-actions">
 <button type="button" class="secondary" data-close>{% trans '닫기' %}</button>
-<button class="primary" form="latest-start" name="policy" value="{{ policy.id }}">{% trans '이 정책으로 시작하기' %} <span>↗</span></button>
+{% if startable %}<button class="primary" form="latest-start" name="policy" value="{{ policy.id }}">{% trans '이 정책으로 시작하기' %} <span>↗</span></button>{% endif %}
 </div>
 </div>
 {% endfor %}</div>

@@ -1,5 +1,10 @@
+import json
+import time
+from functools import lru_cache, partial
 from pathlib import Path
+from django.conf import settings
 from django.core.cache import cache
+from django.core.files import File
 from django.db import transaction, OperationalError
 from django.http import JsonResponse
 from django.template.loader import render_to_string
@@ -10,7 +15,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST, require_GET
 from .models import ReviewRun
 from .avatars import cast_for, decorate, sample_cast
-from .agents.runner import add_note, analyze, advance, baseline, create_run, skip_issue
+from .agents.runner import REPLAY_DELAY, add_note, analyze, advance, baseline, create_run, replay, replay_baseline, skip_issue
 from .agents.planning import ORDER, next_phase, role_count
 from .agents.progress import progress, baseline_text, current_issue, display_steps, evidence, is_complete, issue_cards, issue_notes, new_issues, pipeline_text
 from .agents.tools.documents import read_pages
@@ -20,6 +25,23 @@ from .integrations.transport import dummy_mode
 MODEL_ERRORS = (ValueError, KeyError, TypeError, OSError)
 CONFLICT = gettext_noop('다른 요청에서 단계가 진행되었습니다. 저장된 상태에서 다시 시작하세요.')
 STEP_NUMBER = {'summary': 2, 'discussion': 3, 'review': 4, 'proposal': 5}  # Lights the header pipeline up to this page.
+# The user-study demo offers these two documents instead of an upload; a participant reviews each once.
+DEMO_DOCS = [
+    {'key': 'stipend', 'file': 'stipend.pdf', 'title': '2026년 이공계 연구생활장려금 지원 사업 시행계획', 'source': '과학기술정보통신부 · 2025.12 · 33쪽'},
+    {'key': 'rent', 'file': 'rent.pdf', 'title': '2026년 서울시 청년월세지원 모집 공고', 'source': '서울특별시 공고 제2026-1440호 · 2026.4.30 · 13쪽'},
+]
+
+
+@lru_cache(maxsize=None)
+def demo_template(key):
+    # The full runs manage.py build_demo saved, one per role; without the file the demo calls the model live.
+    path = settings.BASE_DIR / 'data' / 'demo' / f'{key}.json'
+    return json.loads(path.read_text(encoding='utf-8')) if path.exists() else None
+
+
+def saved_role(run):
+    template = demo_template(run.demo) if run.demo else None
+    return template['roles'][run.selected_role] if template and run.selected_role is not None else None
 
 
 def attempt(run, action):
@@ -51,7 +73,7 @@ def latest(request):
         policies = latest_policies()
     except (ValueError, OSError):
         policies = []  # The picker is optional; the home page goes on without it.
-    return render(request, 'latest_policies.html', {'policies': policies})
+    return render(request, 'latest_policies.html', {'policies': policies, 'startable': 'demo' not in request.GET})
 
 
 def home(request):
@@ -68,16 +90,56 @@ def home(request):
             if picked and not policy:
                 raise ValueError(_('선택한 정책을 다시 찾지 못했습니다. 목록을 새로 불러와 주세요.'))
             pages = read_pages(None if policy else upload, policy['text'] if policy else request.POST.get('text', ''))
-            if not request.session.session_key:
-                request.session.create()
             title = policy['title'] if policy else Path(upload.name).stem.replace('_', ' ') if upload else ''
-            run = create_run(request.session.session_key, title, pages, request.session.get('language', 'ko'))
+            run = new_run(request, title, pages)
         except (ValueError, OSError) as exc:
             error = str(exc)
         else:
             attempt(run, analyze)
             return redirect('review', pk=run.pk)
+    request.session.pop('demo', None)  # Leaving the demo: the header and the last page link back here again.
     return render(request, 'home.html', {'error': error, 'cast': sample_cast(), 'step_number': 1})
+
+
+def new_run(request, title, pages):
+    if not request.session.session_key:
+        request.session.create()
+    return create_run(request.session.session_key, title, pages, request.session.get('language', 'ko'))
+
+
+def demo(request):
+    if request.GET.get('lang') in ('ko', 'en'):
+        request.session['language'] = request.GET['lang']
+        return redirect('demo')
+    error = ''
+    if request.method == 'POST':
+        doc = next((doc for doc in DEMO_DOCS if doc['key'] == request.POST.get('sample')), None)
+        try:
+            if not doc:
+                raise ValueError(_('문서를 다시 골라 주세요.'))
+            template = demo_template(doc['key'])
+            if template:
+                pages = template['pages']  # The pages the saved run cited, so its quotes match what is shown.
+            else:
+                with open(settings.BASE_DIR / 'data' / 'demo' / doc['file'], 'rb') as file:
+                    pages = read_pages(File(file, doc['file']), '')
+            run = new_run(request, doc['title'], pages)
+        except (ValueError, OSError) as exc:
+            error = str(exc)
+        else:
+            request.session['demo_runs'] = {**request.session.get('demo_runs', {}), doc['key']: run.pk}
+            if template:
+                run.analysis, run.personas, run.demo = template['analysis'], template['personas'], doc['key']
+                run.save(update_fields=['analysis', 'personas', 'demo'])
+                time.sleep(REPLAY_DELAY)
+            else:
+                attempt(run, analyze)
+            return redirect('review', pk=run.pk)
+    request.session['demo'] = True
+    started = request.session.get('demo_runs', {})
+    finished = {run.pk for run in ReviewRun.objects.filter(pk__in=started.values(), owner=request.session.session_key or '') if is_complete(run)}
+    docs = [{**doc, 'done': started.get(doc['key']) in finished} for doc in DEMO_DOCS]
+    return render(request, 'demo.html', {'error': error, 'docs': docs, 'demo': True, 'cast': sample_cast(), 'step_number': 1})
 
 def owned(request, pk):
     run = get_object_or_404(ReviewRun, pk=pk, owner=request.session.session_key or '')
@@ -112,6 +174,7 @@ def review_page(request, run, error='', status=200):
         'my_avatar': avatars[run.selected_role] if run.selected_role is not None else '',
         'starting': request.GET.get('start') == '1',  # Just picked a role: the issue step starts at once, so its wait screen shows from the first paint.
         'selected': run.analysis['roles'][run.selected_role]['name'] if run.selected_role is not None else '',
+        'demo': request.session.get('demo', False),
     }
     return render(request, 'review.html', context, status=status)
 
@@ -165,7 +228,8 @@ def step(request, pk):
             # Claim the observed snapshot with a write before calling the provider.
             claimed = ReviewRun.objects.filter(pk=run.pk, steps=run.steps).update(error='')
             if claimed:
-                attempt(run, advance)
+                saved = saved_role(run)
+                attempt(run, partial(replay, saved=saved) if saved else advance)
         if not claimed:
             run.refresh_from_db()
             return step_response(request, run, 409, _(CONFLICT))
@@ -225,7 +289,7 @@ def compare_page(request, run, error='', status=200):
                           {'label': 'B' if label == 'A' else 'A', 'source': _('단일 프롬프트'), 'text': baseline_text(run)}],
                          key=lambda result: result['label'])
     return render(request, 'compare.html', {'run': run, 'results': results, 'form_error': error,
-                  'rated': 'preferred' in run.evaluation, 'step_number': 6}, status=status)
+                  'rated': 'preferred' in run.evaluation, 'step_number': 6, 'demo': request.session.get('demo', False)}, status=status)
 
 
 @require_GET
@@ -241,7 +305,8 @@ def compare_run(request, pk):
     with transaction.atomic():
         run = owned(request, pk)
         if is_complete(run) and ReviewRun.objects.filter(pk=run.pk, baseline='').update(error=''):
-            attempt(run, baseline)
+            saved = saved_role(run)
+            attempt(run, partial(replay_baseline, saved=saved) if saved and saved.get('baseline') else baseline)
     return redirect('compare', pk=pk)
 
 

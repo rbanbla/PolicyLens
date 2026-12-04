@@ -1080,7 +1080,7 @@ class ReviewFlowTests(TestCase):
         item = run.steps[-1]['result']['items'][0]
         page = self.client.get(f'/reviews/{run.pk}/?page=proposal')
         self.assertContains(page, f'aria-describedby="tip-{item["id"]}-priority"')
-        self.assertContains(page, '영향이 크고, 한번 정해지면 되돌리기 어려워요.')
+        self.assertContains(page, '미리 챙겨도 막기 어렵고, 돈·자격·선정 기회를 잃으면 되돌리기 어려워요.')
         self.assertContains(page, f'<em>이 조항에서 주의할 점</em>{item["impact"]}')
 
     def test_cautions_sort_by_priority_and_carry_it_on_the_card(self):
@@ -2278,6 +2278,90 @@ class LatestPolicyTests(TestCase):
             self.assertEqual(self.client.get('/latest/').content.strip(), b'')
         with patch('server.views.newest_youth_policies', return_value=[]):
             self.assertEqual(self.client.get('/latest/').content.strip(), b'')
+
+
+class DemoTests(TestCase):
+    setUp = ReviewFlowTests.setUp
+    run_to_end = ReviewFlowTests.run_to_end
+    create_run = ReviewFlowTests.create_run
+    completed_run = ReviewFlowTests.completed_run
+
+    def test_a_demo_run_plays_back_the_saved_run_without_the_model(self):
+        saved = self.completed_run()
+        with patch('server.integrations.transport.call', side_effect=[response({'items': [baseline_item('저장된 단일 답변')]})]):
+            self.client.post(f'/reviews/{saved.pk}/compare/run/')
+        saved.refresh_from_db()
+        notes = [{'step': 3, 'during': 'i1', 'issue': '메모 쟁점', 'reason': '이유', 'citation': {'page': 1, 'quote': '임차인은 월세를 지원받는다.'}, 'search_terms': []}]
+        template = {'title': '데모', 'pages': saved.pages, 'analysis': saved.analysis, 'personas': saved.personas,
+                    'roles': [{'steps': saved.steps, 'notes': notes, 'baseline': saved.baseline, 'baseline_items': saved.baseline_items}, None, None]}
+        with patch('server.views.demo_template', return_value=template), patch('server.views.REPLAY_DELAY', 0), \
+                patch('server.agents.runner.REPLAY_DELAY', 0), patch('server.integrations.transport.call') as model:
+            self.client.post('/demo/', {'sample': 'rent'})
+            run = ReviewRun.objects.latest('pk')
+            self.assertEqual((run.demo, run.analysis, run.pages), ('rent', saved.analysis, saved.pages))
+            self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
+            for _ in range(30):
+                run.refresh_from_db()
+                if run.steps and run.steps[-1]['stage'] == 'final':
+                    break
+                if [step['stage'] for step in run.steps].count('debate') == 2:
+                    # The saved debate cannot change course: no skip bar, and a skip is refused.
+                    self.assertNotContains(self.client.get(f'/reviews/{run.pk}/?page=review'), 'class="skip-issue"')
+                    skip = self.client.post(f'/reviews/{run.pk}/skip/', {'cursor': str(len(run.steps))}, HTTP_ACCEPT='application/json')
+                    self.assertEqual(skip.status_code, 400)
+                    self.assertIn('미리 만든 데모 토론', skip.json()['message'])
+                self.client.post(f'/reviews/{run.pk}/step/', {'cursor': str(len(run.steps))})
+            self.client.post(f'/reviews/{run.pk}/compare/run/')
+        model.assert_not_called()
+        run.refresh_from_db()
+        self.assertEqual(run.steps, saved.steps)
+        self.assertEqual(list(run.notes.values_list('step', 'issue')), [(3, '메모 쟁점')])
+        self.assertEqual(run.baseline_items, [baseline_item('저장된 단일 답변')])
+        self.assertIn(run.evaluation['pipeline'], ('A', 'B'))
+
+    @patch('server.views.demo_template', return_value=None)  # The live path, as when no saved run ships.
+    def test_demo_offers_two_documents_and_greys_out_a_finished_one(self, _):
+        page = self.client.get('/demo/')
+        self.assertContains(page, 'name="sample" value="stipend">')
+        self.assertContains(page, 'name="sample" value="rent">')
+        self.assertContains(page, 'data-url="/latest/?demo=1"')
+        self.assertNotContains(page, 'id="latest-start"')
+        with patch('server.integrations.transport.call', return_value=response(ANALYSIS)):
+            result = self.client.post('/demo/', {'sample': 'rent'})
+        run = ReviewRun.objects.latest('pk')
+        self.assertRedirects(result, f'/reviews/{run.pk}/', fetch_redirect_response=False)
+        self.assertEqual((run.title, len(run.pages)), ('2026년 서울시 청년월세지원 모집 공고', 13))
+        self.assertIn('청년월세지원', run.pages[0])
+        # The fake analysis quotes TEXT, so the rest of the flow runs on that text.
+        with patch('server.integrations.transport.call', return_value=response(ANALYSIS)), patch('server.views.read_pages', return_value=[TEXT]):
+            self.client.post('/demo/', {'sample': 'rent'})
+        run = ReviewRun.objects.latest('pk')
+        summary = self.client.get(f'/reviews/{run.pk}/?page=summary')
+        self.assertContains(summary, '역할을 고른 기준')
+        self.assertContains(summary, '<a href="/demo/" class="brand">')
+        self.assertContains(self.client.get('/demo/'), 'name="sample" value="rent">')  # Started but unfinished stays open.
+        self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
+        self.run_to_end(run)
+        discussion = self.client.get(f'/reviews/{run.pk}/?page=discussion')
+        self.assertContains(discussion, '쟁점을 고른 기준')
+        self.assertContains(discussion, '위험도 기준')
+        proposal = self.client.get(f'/reviews/{run.pk}/?page=proposal')
+        self.assertContains(proposal, '주의 조항을 고른 기준')
+        self.assertContains(proposal, '<a class="primary" href="/demo/">다른 문서로 확인해보기')
+        page = self.client.get('/demo/')
+        self.assertContains(page, 'name="sample" value="rent" disabled>')
+        self.assertContains(page, 'name="sample" value="stipend">')
+        self.client.get('/')  # Back on the upload page, the same run links home again.
+        self.assertContains(self.client.get(f'/reviews/{run.pk}/?page=proposal'), '새 문서 살펴보기')
+
+    def test_demo_hides_the_news_start_and_rejects_an_unknown_document(self):
+        cache.clear()
+        with patch('server.views.newest_youth_policies', return_value=LatestPolicyTests.POLICIES):
+            news = self.client.get('/latest/?demo=1')
+        self.assertContains(news, 'data-latest-list')
+        self.assertNotContains(news, 'form="latest-start"')
+        self.assertContains(self.client.post('/demo/', {'sample': 'other'}), '문서를 다시 골라 주세요.')
+        self.assertFalse(ReviewRun.objects.exists())
 
 
 class DummyModeTests(TestCase):
