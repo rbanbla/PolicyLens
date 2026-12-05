@@ -1078,6 +1078,19 @@ small,.subtle {
   color:var(--label);
   font-size:14px
 }
+.me-input {
+  margin-top:20px
+}
+.me-input>.subtle {
+  margin-top:8px
+}
+.me-questions {
+  display:none
+}
+/* Only the picked role's questions show. */
+form:has([name="role"][value="0"]:checked) .me-role-0,form:has([name="role"][value="1"]:checked) .me-role-1,form:has([name="role"][value="2"]:checked) .me-role-2 {
+  display:block
+}
 /* Page 2 */
 .role-grid {
   display:grid;

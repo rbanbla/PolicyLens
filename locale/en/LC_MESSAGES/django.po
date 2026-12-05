@@ -1287,3 +1287,12 @@ msgstr "Debated, but not picked as a clause to watch."
 #: server/templates/review.html:136
 msgid "토론하지 않은 메모예요."
 msgstr "A note that was not debated."
+
+msgid "내 처지 알려주기 (선택)"
+msgstr "Tell us about your situation (optional)"
+
+msgid "역할을 고르면 이 정책을 검토하는 데 중요한 질문이 나와요. 답한 내용은 토론과 비교용 단일 프롬프트에 똑같이 들어가요."
+msgstr "Pick a role to see questions that matter for reviewing this policy. Your answers go into the debate and into the single prompt used for comparison alike."
+
+msgid "역할마다 사용자에게 물을 질문은 3개 이내로 쓰세요."
+msgstr "Write at most three questions for the user per role."

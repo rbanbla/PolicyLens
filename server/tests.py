@@ -42,7 +42,8 @@ def role(name, basis='explicit'):
             'goal': '지키려는 것', 'red_line': '양보하기 어려운 것',
             'impact': '정책의 의미', 'why_distinct': '이해가 다름', 'citation': CITATION,
             'persona': {'age_group': '20대 후반', 'sex': '여자', 'occupation': '편의점 판매원', 'education': '고등학교', 'marital_status': '미혼',
-                        'profile': f'{name} 쪽에서 일하며 혼자 사는 사람이다.', 'value': '매달 나가는 돈을 미리 아는 것'}}
+                        'profile': f'{name} 쪽에서 일하며 혼자 사는 사람이다.', 'value': '매달 나가는 돈을 미리 아는 것'},
+            'questions': ['지금 월세로 살고 있나요?', '다른 주거 지원을 받고 있나요?']}
 
 
 ANALYSIS = {'document_type': '지원 공고', 'policy_field': '청년 주거', 'purpose': '월세 지원', 'applies_to': '청년',
@@ -631,6 +632,35 @@ class ReviewFlowTests(TestCase):
         issues, opening = [data_of(call.args[0]) for call in model.call_args_list]
         self.assertEqual([r['persona'] for r in issues['roles']], invented)
         self.assertEqual(opening['acting_role']['persona'], invented[0])
+
+    def test_answers_to_the_roles_questions_go_everywhere_the_persona_goes(self):
+        run = self.create_run()
+        self.assertContains(self.client.get(f'/reviews/{run.pk}/'), 'name="answer-1-0"')
+        invented = [r['persona'] for r in ANALYSIS['roles']]
+        picked = self.client.post(f'/reviews/{run.pk}/select/', {'role': '0', 'answer-0-0': '  네, 월세 50만 원이에요 ', 'answer-0-1': '', 'answer-1-0': '다른 역할 답'})
+        self.assertTrue(picked['Location'].endswith('?start=1'))  # Still straight on to the issue step.
+        run.refresh_from_db()
+        answers = [{'question': '지금 월세로 살고 있나요?', 'answer': '네, 월세 50만 원이에요'}]
+        mine = {**invented[0], 'user_answers': answers}
+        self.assertEqual(run.personas, [mine, *invented[1:]])
+        self.assertNotContains(self.client.get(f'/reviews/{run.pk}/?page=summary'), 'name="answer-0-0"')
+        model, _ = self.run_steps(run, 2)
+        issues, opening = [data_of(call.args[0]) for call in model.call_args_list]
+        self.assertEqual(issues['roles'][0]['persona'], mine)
+        self.assertEqual(opening['acting_role']['persona'], mine)
+        self.run_to_end(run)
+        with patch('server.integrations.transport.call', return_value=response({'items': [baseline_item('단일 답변')]})) as model:
+            self.client.post(f'/reviews/{run.pk}/compare/run/')
+        self.assertEqual(data_of(model.call_args.args[0])['me'], answers)
+
+    def test_a_demo_asks_no_questions(self):
+        run = self.create_run()
+        run.demo = 'rent'
+        run.save()
+        self.assertNotContains(self.client.get(f'/reviews/{run.pk}/'), 'name="answer-0-0"')
+        self.client.post(f'/reviews/{run.pk}/select/', {'role': '0', 'answer-0-0': '네'})
+        run.refresh_from_db()
+        self.assertEqual(run.personas, [r['persona'] for r in ANALYSIS['roles']])
 
     def test_older_runs_keep_their_dataset_persona_without_the_name(self):
         run = self.create_run()

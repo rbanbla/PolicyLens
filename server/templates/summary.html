@@ -19,6 +19,14 @@
 </span>
 </label>{% endfor %}</div>
 <div class="deckbar" aria-hidden="true"><i></i><span>{% trans '옆으로 넘겨 역할 보기' %}</span></div>
+{% if not selected and not run.demo %}<details class="text-input me-input">
+<summary>{% trans '내 처지 알려주기 (선택)' %} <span>＋</span>
+</summary>
+<p class="subtle">{% trans '역할을 고르면 이 정책을 검토하는 데 중요한 질문이 나와요. 답한 내용은 토론과 비교용 단일 프롬프트에 똑같이 들어가요.' %}</p>
+{% for role in cast %}{% if role.questions %}{% with number=forloop.counter0 %}<div class="me-questions me-role-{{ number }}">{% for question in role.questions %}
+<label><span class="field-label">{{ question }}</span><input name="answer-{{ number }}-{{ forloop.counter0 }}" maxlength="500"></label>{% endfor %}
+</div>{% endwith %}{% endif %}{% endfor %}
+</details>{% endif %}
 <div class="page-action">{% if selected %}<span class="subtle">{% blocktranslate %}{{ selected }}의 입장에서 검토하고 있어요.{% endblocktranslate %}</span>
 <a class="primary" href="?page=discussion">{% trans '쟁점 찾기 보기' %} <span>→</span>
 </a>{% else %}<span class="subtle">{% trans '역할은 한 번 고르면 바꿀 수 없어요.' %}</span>

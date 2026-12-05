@@ -21,7 +21,7 @@ ANALYSIS = obj({
     'status': enum('ok', 'insufficient'), 'selection_note': TEXT, 'other_stakeholders': array(TEXT),
     'roles': array(obj({'name': TEXT, 'basis': enum('explicit', 'implied'), 'doc_role': TEXT, 'gains': TEXT,
                         'burdens': TEXT, 'goal': TEXT, 'red_line': TEXT, 'impact': TEXT, 'why_distinct': TEXT, 'citation': CITATION,
-                        'persona': PERSONA})),
+                        'persona': PERSONA, 'questions': array(TEXT)})),  # questions: asked of the user who picks this role.
 })
 ITEM_FIELDS = {
     # low_relevance: role indices this clause barely touches; they get no turn on the issue.
