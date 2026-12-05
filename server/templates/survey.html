@@ -1,11 +1,14 @@
 {% extends 'base.html' %}
 {% block hero %}<section class="hero">
 <div class="hero-text">
-{% if state.stage == 'common' %}<span class="kicker">사용자 연구 · 사전 설문</span>
-<h1>PolicyLens 사용자 연구 설문</h1>
-<p class="lead">대학생들이 청년정책을 알아보면서 어떤 어려움을 겪는지, 정책에 대한 설명이 이를 이해하는 데 얼마나 도움이 되는지 알아보기 위한 설문입니다. 평소 경험과 본인의 생각을 바탕으로 응답해 주세요. 이후 두 개의 정책에 대해 사전 질문 → 서비스 체험 → 사후 설문을 차례로 진행합니다.</p>
-{% elif state.stage == 'done' %}<span class="kicker">설문 완료</span>
-<h1>참여해 주셔서 감사합니다</h1>
+{% if state.stage == 'intro' %}<span class="kicker">사용자 연구 · 예상 소요 시간 5~10분</span>
+<h1>PolicyLens 사용자 연구에 참여해 주셔서 감사합니다</h1>
+<p class="lead">대학생들이 청년정책을 알아보면서 어떤 어려움을 겪는지, 정책에 대한 설명이 이를 이해하는 데 얼마나 도움이 되는지 알아보기 위한 설문입니다.</p>
+{% elif state.stage == 'common' %}<span class="kicker">사용자 연구 · 사전 설문</span>
+<h1>청년정책 경험에 대한 질문</h1>
+<p class="lead">평소 경험과 본인의 생각을 바탕으로 응답해 주세요.</p>
+{% elif state.stage == 'thanks' or state.stage == 'done' %}<span class="kicker">설문 완료</span>
+<h1>설문에 응답해 주셔서 감사합니다</h1>
 <p class="lead">두 정책에 대한 설문을 모두 마쳤습니다.</p>
 {% else %}<span class="kicker">정책 {{ state.round|add:1 }} / {{ state.order|length }} · {% if state.stage == 'pre' %}정책 확인{% elif state.stage == 'experience' %}서비스 체험{% else %}사후 설문{% endif %}</span>
 <h1>{{ doc.title }}</h1>
@@ -19,8 +22,10 @@
 .survey-steps li{padding:6px 14px;border-radius:999px;border:1px solid var(--card-line);background:#fff}
 .survey-steps li.is-now{border-color:var(--signal);color:var(--signal-dark);font-weight:700}
 .survey-steps li.is-done{color:var(--mint-dark)}
-.survey-q legend{font-size:18px;font-weight:700;line-height:1.5;padding:0}
+.survey-q legend{float:left;width:100%;font-size:18px;font-weight:700;line-height:1.5;padding:0}  /* Floated so the title sits inside the box, not on its top edge. */
+.survey-q legend~*{clear:both}
 .survey-q{border:0;margin:0}
+.panel.survey-q+.panel.survey-q{margin-top:20px}
 .hint{margin:6px 0 0;font-size:14px;color:var(--label)}
 .survey-q .compare-choice{margin:16px 0 0}
 .survey-q.is-error{box-shadow:inset 0 0 0 2px var(--danger)}
@@ -33,14 +38,18 @@
 .survey-summary{margin-top:16px}
 .survey-summary summary{cursor:pointer;font-weight:700;color:var(--signal-dark)}
 .survey-summary ul{margin:12px 0 0;padding-left:20px;line-height:1.8}
-.survey-record{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.6;max-height:420px;overflow:auto}
+.survey-intro ol,.survey-consent ul{margin:12px 0 0;padding-left:20px;line-height:1.8}
+.survey-intro p+p{margin-top:10px}
+.survey-consent h3{font-size:16px;margin-top:4px}
+.survey-check{display:flex;gap:10px;align-items:flex-start;margin-top:18px;font-weight:700;cursor:pointer}
+.survey-check input{width:auto;margin-top:4px;accent-color:var(--signal)}
 @media(max-width:600px){.likert-row{grid-template-columns:minmax(0,1fr)}}
 </style>
-{% if state.stage != 'done' %}<ol class="survey-steps">
+{% if state.stage in survey_stages %}<ol class="survey-steps">
 <li>참여자 {{ state.participant }}</li>
 <li class="{% if state.stage == 'common' %}is-now{% else %}is-done{% endif %}">사전 설문{% if state.stage != 'common' %} · 완료{% endif %}</li>
 {% for key in state.order %}{% with number=forloop.counter0 %}
-<li class="{% if number < state.round %}is-done{% elif number == state.round %}is-now{% endif %}">정책 {{ forloop.counter }}{% if number < state.round %} · 완료{% elif number == state.round and state.stage != 'common' %} · {% if state.stage == 'pre' %}정책 확인{% elif state.stage == 'experience' %}체험{% else %}사후 설문{% endif %}{% endif %}</li>
+<li class="{% if number < state.round %}is-done{% elif number == state.round and state.stage != 'common' %}is-now{% endif %}">정책 {{ forloop.counter }}{% if number < state.round %} · 완료{% elif number == state.round and state.stage != 'common' %} · {% if state.stage == 'pre' %}정책 확인{% elif state.stage == 'experience' %}체험{% else %}사후 설문{% endif %}{% endif %}</li>
 {% endwith %}{% endfor %}
 </ol>{% endif %}
 
@@ -96,15 +105,56 @@
 <p class="hint">결과 비교 화면에서 두 결과가 모두 보이면 사후 설문으로 넘어갈 수 있어요.</p>{% endif %}
 </section>
 
+{% elif state.stage == 'intro' %}
+<form method="post">{% csrf_token %}
+<section class="panel survey-intro">
+<h2>설문 안내</h2>
+<p>두 개의 청년정책에 대해 차례로 진행하며, 예상 소요 시간은 <strong>5~10분</strong>입니다.</p>
+<ol>
+<li>청년정책을 알아본 경험에 대한 간단한 사전 설문</li>
+<li>정책을 확인하고, 그 정책을 얼마나 알고 있었는지 응답</li>
+<li>PolicyLens 서비스로 정책 문서를 살펴보고 두 가지 결과 비교</li>
+<li>두 결과가 얼마나 도움이 되었는지 사후 설문</li>
+</ol>
+<p class="hint">정답이 있는 시험이 아니에요. 평소 경험과 생각대로 편하게 응답해 주세요.</p>
+</section>
+<section class="panel survey-consent">
+<h3>개인정보 수집·이용 동의</h3>
+<ul>
+<li><strong>수집 항목:</strong> 설문 응답, 서비스 이용 기록. 무작위로 만든 참여자 번호로만 연결하며 이름·학번은 수집하지 않습니다.</li>
+<li><strong>이용 목적:</strong> 수업 사용자 연구의 결과 분석</li>
+<li><strong>보유 기간:</strong> 연구 종료 후 파기</li>
+<li><strong>동의 거부:</strong> 동의하지 않을 수 있으며, 이 경우 설문에 참여할 수 없습니다. 참여 중에도 언제든 그만둘 수 있습니다.</li>
+</ul>
+{% if form_error %}<p class="error" role="alert">{{ form_error }}</p>{% endif %}
+<label class="survey-check"><input type="checkbox" name="consent" value="yes" required> 위 내용을 읽었으며 개인정보 수집·이용에 동의합니다.</label>
+</section>
+<div class="survey-actions"><button class="primary">설문 시작하기 <span>→</span></button></div>
+</form>
+
+{% elif state.stage == 'thanks' %}
+<form method="post" class="panel survey-consent">{% csrf_token %}
+<h2>경품 응모 (선택)</h2>
+<p class="hint">경품을 원하시면 휴대전화 번호를 남겨 주세요. 원하지 않으면 비워 두고 완료를 누르시면 됩니다.</p>
+{% if form_error %}<p class="error" role="alert">{{ form_error }}</p>{% endif %}
+<label class="field-label" for="phone">휴대전화 번호 <span>선택</span></label>
+<input id="phone" name="phone" value="{{ phone }}" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="010-1234-5678">
+<ul>
+<li><strong>수집 항목·목적:</strong> 휴대전화 번호, 경품 지급 연락</li>
+<li><strong>보유 기간:</strong> 경품 지급 후 즉시 파기. 설문 응답과 분리해 보관합니다.</li>
+</ul>
+<label class="survey-check"><input type="checkbox" name="phone_consent" value="yes"> 번호를 남기는 경우, 경품 지급을 위한 전화번호 수집·이용에 동의합니다.</label>
+<div class="survey-actions"><button class="primary">완료 <span>→</span></button></div>
+</form>
+
 {% else %}
 <section class="panel">
-<h2>응답 기록</h2>
-<p class="hint">응답이 저장되었습니다. 이 창을 닫으셔도 됩니다.</p>
-<details><summary>기록 보기 (참여자 {{ state.participant }})</summary><pre class="survey-record">{{ record }}</pre></details>
+<h2>모든 응답이 저장되었습니다</h2>
+<p class="hint">참여해 주셔서 감사합니다. 이 창을 닫으셔도 됩니다.</p>
 </section>
 {% endif %}
 
-<form method="post" class="survey-actions">{% csrf_token %}
+{% if state.stage in survey_stages %}<form method="post" class="survey-actions">{% csrf_token %}
 <button class="secondary" name="action" value="reset" onclick="return confirm('처음부터 다시 시작할까요? 지금까지의 응답이 사라집니다.')">처음부터 다시</button>
-</form>
+</form>{% endif %}
 {% endblock %}

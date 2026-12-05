@@ -89,6 +89,7 @@ class SurveyResponse(models.Model):
     participant = models.CharField(max_length=20, unique=True)
     order = models.JSONField()  # The two demo document keys in the order this participant saw them.
     stage = models.CharField(max_length=20)  # common, pre, experience, post, or done.
+    phone = models.CharField(max_length=20, blank=True)  # Optional, only for the prize; exported apart from the answers.
     data = models.JSONField()  # The whole survey state: common answers, and per policy its pre and post answers, run id and which of A·B was PolicyLens.
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
