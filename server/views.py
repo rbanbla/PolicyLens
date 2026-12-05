@@ -141,6 +141,10 @@ def demo(request):
     docs = [{**doc, 'done': started.get(doc['key']) in finished} for doc in DEMO_DOCS]
     return render(request, 'demo.html', {'error': error, 'docs': docs, 'demo': True, 'cast': sample_cast(), 'step_number': 1})
 
+def in_survey(request):
+    # A participant mid-survey (server/survey.py) rates the results there, so the review and compare pages send them back to it.
+    return request.session.get('survey', {}).get('stage') not in (None, 'done')
+
 def owned(request, pk):
     run = get_object_or_404(ReviewRun, pk=pk, owner=request.session.session_key or '')
     translation.activate(run.language)
@@ -174,7 +178,7 @@ def review_page(request, run, error='', status=200):
         'my_avatar': avatars[run.selected_role] if run.selected_role is not None else '',
         'starting': request.GET.get('start') == '1',  # Just picked a role: the issue step starts at once, so its wait screen shows from the first paint.
         'selected': run.analysis['roles'][run.selected_role]['name'] if run.selected_role is not None else '',
-        'demo': request.session.get('demo', False),
+        'demo': request.session.get('demo', False), 'survey': in_survey(request),
     }
     return render(request, 'review.html', context, status=status)
 
@@ -291,7 +295,7 @@ def compare_page(request, run, error='', status=200):
                          key=lambda result: result['label'])
     return render(request, 'compare.html', {'run': run, 'results': results, 'form_error': error, 'count': len(run.steps[-1]['result']['items']),
                   'rows': max([len(result['items']) for result in results] + [0]) + 1,
-                  'rated': 'preferred' in run.evaluation, 'step_number': 6, 'demo': request.session.get('demo', False),
+                  'rated': 'preferred' in run.evaluation, 'step_number': 6, 'demo': request.session.get('demo', False), 'survey': in_survey(request),
                   'my_avatar': cast_for(run)[run.selected_role] if run.selected_role is not None else '',
                   'selected': run.analysis['roles'][run.selected_role]['name'] if run.selected_role is not None else ''}, status=status)
 

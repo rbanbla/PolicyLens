@@ -82,3 +82,13 @@ class Persona(models.Model):
     district = models.CharField(max_length=100)
     province = models.CharField(max_length=50)
 
+
+
+class SurveyResponse(models.Model):
+    """One user-study participant's answers (server/survey.py), saved after every page so a dropout still shows how far they got."""
+    participant = models.CharField(max_length=20, unique=True)
+    order = models.JSONField()  # The two demo document keys in the order this participant saw them.
+    stage = models.CharField(max_length=20)  # common, pre, experience, post, or done.
+    data = models.JSONField()  # The whole survey state: common answers, and per policy its pre and post answers, run id and which of A·B was PolicyLens.
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)

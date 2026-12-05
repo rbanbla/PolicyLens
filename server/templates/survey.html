@@ -1,0 +1,110 @@
+{% extends 'base.html' %}
+{% block hero %}<section class="hero">
+<div class="hero-text">
+{% if state.stage == 'common' %}<span class="kicker">사용자 연구 · 사전 설문</span>
+<h1>PolicyLens 사용자 연구 설문</h1>
+<p class="lead">대학생들이 청년정책을 알아보면서 어떤 어려움을 겪는지, 정책에 대한 설명이 이를 이해하는 데 얼마나 도움이 되는지 알아보기 위한 설문입니다. 평소 경험과 본인의 생각을 바탕으로 응답해 주세요. 이후 두 개의 정책에 대해 사전 질문 → 서비스 체험 → 사후 설문을 차례로 진행합니다.</p>
+{% elif state.stage == 'done' %}<span class="kicker">설문 완료</span>
+<h1>참여해 주셔서 감사합니다</h1>
+<p class="lead">두 정책에 대한 설문을 모두 마쳤습니다.</p>
+{% else %}<span class="kicker">정책 {{ state.round|add:1 }} / {{ state.order|length }} · {% if state.stage == 'pre' %}정책 확인{% elif state.stage == 'experience' %}서비스 체험{% else %}사후 설문{% endif %}</span>
+<h1>{{ doc.title }}</h1>
+<p class="lead">{% if state.stage == 'pre' %}이번에 살펴볼 정책이에요. 아래 정책을 확인하고 질문에 응답해 주세요.{% elif state.stage == 'experience' %}이 정책 문서로 PolicyLens를 끝까지 진행한 뒤, 마지막에 두 결과를 비교해 주세요.{% else %}두 결과를 모두 읽은 후 각각의 설명이 얼마나 도움이 되었는지 응답해 주세요. 두 결과에 같은 점수를 선택해도 됩니다.{% endif %}</p>
+{% endif %}
+</div>
+</section>{% endblock %}
+{% block content %}
+<style>
+.survey-steps{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px;padding:0;list-style:none;font-size:14px;color:var(--label)}
+.survey-steps li{padding:6px 14px;border-radius:999px;border:1px solid var(--card-line);background:#fff}
+.survey-steps li.is-now{border-color:var(--signal);color:var(--signal-dark);font-weight:700}
+.survey-steps li.is-done{color:var(--mint-dark)}
+.survey-q legend{font-size:18px;font-weight:700;line-height:1.5;padding:0}
+.survey-q{border:0;margin:0}
+.hint{margin:6px 0 0;font-size:14px;color:var(--label)}
+.survey-q .compare-choice{margin:16px 0 0}
+.survey-q.is-error{box-shadow:inset 0 0 0 2px var(--danger)}
+.survey-q .error{padding:8px 0 0}
+.survey-other{margin-top:12px}
+.likert-row{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:center;gap:12px;margin-top:14px}
+.likert-row .compare-choice{margin:0}
+.likert-row strong{font-size:15px}
+.survey-actions{display:flex;flex-wrap:wrap;gap:12px;justify-content:flex-end;margin:26px 0}
+.survey-summary{margin-top:16px}
+.survey-summary summary{cursor:pointer;font-weight:700;color:var(--signal-dark)}
+.survey-summary ul{margin:12px 0 0;padding-left:20px;line-height:1.8}
+.survey-record{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.6;max-height:420px;overflow:auto}
+@media(max-width:600px){.likert-row{grid-template-columns:minmax(0,1fr)}}
+</style>
+{% if state.stage != 'done' %}<ol class="survey-steps">
+<li>참여자 {{ state.participant }}</li>
+<li class="{% if state.stage == 'common' %}is-now{% else %}is-done{% endif %}">사전 설문{% if state.stage != 'common' %} · 완료{% endif %}</li>
+{% for key in state.order %}{% with number=forloop.counter0 %}
+<li class="{% if number < state.round %}is-done{% elif number == state.round %}is-now{% endif %}">정책 {{ forloop.counter }}{% if number < state.round %} · 완료{% elif number == state.round and state.stage != 'common' %} · {% if state.stage == 'pre' %}정책 확인{% elif state.stage == 'experience' %}체험{% else %}사후 설문{% endif %}{% endif %}</li>
+{% endwith %}{% endfor %}
+</ol>{% endif %}
+
+{% if state.stage == 'common' or state.stage == 'pre' or state.stage == 'post' %}
+<form method="post">{% csrf_token %}
+{% if errors %}<p class="error" role="alert">표시된 문항에 응답해 주세요.</p>{% endif %}
+{% if state.stage == 'pre' %}<section class="panel">
+<span class="kicker">정책 {{ state.round|add:1 }}</span>
+<h2>{{ doc.title }}</h2>
+<p class="hint">{{ doc.source }}</p>
+{% if summary %}<details class="survey-summary"><summary>요약 보기</summary>
+<ul>{% for line in summary %}<li>{{ line }}</li>{% endfor %}</ul>
+</details>{% endif %}
+</section>{% endif %}
+{% if state.stage == 'post' %}<div class="page-action">
+<span class="subtle">결과를 다시 보고 싶다면 비교 화면을 새 탭에서 열 수 있어요.</span>
+<a class="secondary" href="{% url 'compare' survey_run.pk %}" target="_blank" rel="noopener">두 결과 다시 보기 ↗</a>
+</div>{% endif %}
+{% for q in questions %}<fieldset class="panel survey-q{% if q.error %} is-error{% endif %}">
+<legend>{{ q.id }}. {{ q.text }}</legend>
+{% if q.hint %}<p class="hint">{{ q.hint }}</p>{% endif %}
+{% if q.kind == 'likert' %}{% for row in q.rows %}<div class="likert-row">
+<strong>결과 {{ row.side }}</strong>
+<div class="compare-choice" role="radiogroup" aria-label="결과 {{ row.side }}">{% for option in row.scale %}
+<label><input type="radio" name="{{ row.name }}" value="{{ option.value }}"{% if option.value == row.chosen %} checked{% endif %} required> {{ option.label }}</label>{% endfor %}</div>
+</div>{% endfor %}
+{% elif q.kind == 'text' %}<textarea name="{{ q.id }}" maxlength="1000" rows="3">{{ q.value }}</textarea>
+{% else %}<div class="compare-choice">{% for option in q.options %}
+<label><input type="{% if q.kind == 'many' %}checkbox{% else %}radio{% endif %}" name="{{ q.id }}" value="{{ option }}"{% if option in q.chosen %} checked{% endif %}{% if q.kind == 'one' %} required{% endif %}> {{ option }}</label>{% endfor %}</div>
+{% if q.other %}<input class="survey-other" name="{{ q.id }}-other" value="{{ q.other_text }}" maxlength="300" placeholder="‘기타’를 골랐다면 내용을 적어 주세요" aria-label="{{ q.id }} 기타 내용">{% endif %}
+{% endif %}
+{% if q.error %}<p class="error">{% if q.kind == 'many' %}최대 {{ q.max }}개까지, 함께 고를 수 없는 항목은 따로 선택해 주세요. ‘기타’를 골랐다면 내용을 적어 주세요.{% elif q.other %}응답을 선택해 주세요. ‘기타’를 골랐다면 내용을 적어 주세요.{% else %}응답을 선택해 주세요.{% endif %}</p>{% endif %}
+</fieldset>{% endfor %}
+<div class="survey-actions"><button class="primary">{% if state.stage == 'common' %}사전 설문 제출하고 정책 확인{% elif state.stage == 'pre' %}응답하고 체험 시작{% elif state.round|add:1 == state.order|length %}사후 설문 제출하고 마치기{% else %}사후 설문 제출하고 다음 정책으로{% endif %} <span>→</span></button></div>
+</form>
+
+{% elif state.stage == 'experience' %}
+<section class="panel">
+<h2>{{ doc.title }}</h2>
+<p class="hint">{{ doc.source }}</p>
+<ol>
+<li>핵심 요약을 읽고 자신의 입장을 고릅니다.</li>
+<li>쟁점 찾기 → 쟁점 토론 → 주의 조항까지 진행합니다.</li>
+<li>마지막 화면에서 <strong>결과 비교하기</strong>를 눌러 결과 A와 결과 B를 모두 읽습니다.</li>
+<li>비교 화면의 <strong>사후 설문으로</strong> 버튼을 눌러 돌아옵니다.</li>
+</ol>
+{% if not survey_run %}<form method="post" action="{% url 'demo' %}" class="survey-actions">{% csrf_token %}
+<button class="primary" name="sample" value="{{ doc.key }}">이 문서로 체험 시작 <span>→</span></button>
+</form>
+{% else %}<div class="survey-actions">
+<a class="primary" href="{% if complete %}{% url 'compare' survey_run.pk %}{% else %}{% url 'review' survey_run.pk %}{% endif %}">체험 이어가기 <span>→</span></a>
+</div>
+<p class="hint">결과 비교 화면에서 두 결과가 모두 보이면 사후 설문으로 넘어갈 수 있어요.</p>{% endif %}
+</section>
+
+{% else %}
+<section class="panel">
+<h2>응답 기록</h2>
+<p class="hint">응답이 저장되었습니다. 이 창을 닫으셔도 됩니다.</p>
+<details><summary>기록 보기 (참여자 {{ state.participant }})</summary><pre class="survey-record">{{ record }}</pre></details>
+</section>
+{% endif %}
+
+<form method="post" class="survey-actions">{% csrf_token %}
+<button class="secondary" name="action" value="reset" onclick="return confirm('처음부터 다시 시작할까요? 지금까지의 응답이 사라집니다.')">처음부터 다시</button>
+</form>
+{% endblock %}

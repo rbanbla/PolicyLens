@@ -1,0 +1,197 @@
+import csv
+import json
+import random
+import secrets
+from django.http import Http404, HttpResponse
+from django.shortcuts import redirect, render
+from .models import ReviewRun, SurveyResponse
+from .agents.progress import is_complete
+from .integrations.transport import setting
+from .views import DEMO_DOCS
+
+# The user-study survey wraps the demo: each participant gets both demo documents in a random order and,
+# for each, answers the pre-survey, goes through the demo review and its result comparison, then the post-survey.
+# The state lives in the session and is saved to SurveyResponse after every page.
+
+# A short plain summary of each demo document, shown before the participant rates how well they knew the policy.
+SUMMARIES = {
+    'stipend': ['이공계 대학원생이 연구와 학업에 전념할 수 있도록 매월 일정 금액 이상의 학생지원금을 보장하는 사업이에요.',
+                '석사과정은 매월 80만 원, 박사과정은 매월 110만 원 이상을 받도록 하고, 부족한 금액은 사업비로 채워 줘요.',
+                '지원 기간은 2026년 3월부터 2027년 2월까지이고, 50개 이상의 대학이 참여해 대학이 학생별 지급을 관리해요.',
+                '연구 활동을 하는 전일제 대학원생이 대상이며, 취업이나 학적 변동이 있으면 지원에서 빠질 수 있어요.'],
+    'rent': ['서울에 사는 청년의 월세 부담을 줄이기 위해 월세 일부를 지원하는 사업이에요.',
+             '만 19~39세 청년이 대상이며, 월 최대 20만 원을 최대 12개월 동안 받을 수 있어요.',
+             '소득·재산·임차 조건을 충족한 신청자 가운데 전산 추첨으로 모두 15,000명을 선정해요.',
+             '온라인으로 서류를 내야 하고, 주택을 가지고 있거나 과거에 비슷한 지원을 받았다면 신청이 제한될 수 있어요.'],
+}
+AGREE =['전혀 그렇지 않다', '그렇지 않다', '보통이다', '그렇다', '매우 그렇다']
+NONE_OPTIONS = ['특별한 어려움이 없었다', '알아보거나 신청을 검토한 적이 없다']
+PRE_COMMON = [
+    {'id': '1-1', 'kind': 'one', 'text': '평소 본인이 이용할 수 있는 청년지원정책에 대해 얼마나 알고 있습니까?',
+     'options': ['전혀 모른다', '거의 모른다', '어느 정도 알고 있다', '잘 알고 있다', '매우 잘 알고 있다']},
+    {'id': '1-2', 'kind': 'one', 'text': '최근 6개월 동안 청년정책 공고문이나 안내문을 읽어본 적이 몇 번 정도 있습니까?',
+     'options': ['0회', '1~2회', '3~5회', '6~10회', '11회 이상']},
+    {'id': '1-3', 'kind': 'many', 'max': 2, 'other': True, 'text': '청년정책을 알아보거나 신청을 고려하면서 어떤 어려움을 겪었습니까?',
+     'hint': '최대 2개까지 선택해 주세요. 단, ‘특별한 어려움이 없었다’와 ‘알아보거나 신청을 검토한 적이 없다’는 다른 항목과 함께 선택할 수 없습니다.',
+     'options': ['어떤 청년정책이 있는지 알기 어려웠다', '정책 정보를 어디에서 찾아야 할지 몰랐다', '문서에 사용된 용어나 설명을 이해하기 어려웠다',
+                 '내가 지원 대상에 해당하는지 판단하기 어려웠다', '필요한 서류나 신청 절차를 파악하기 어려웠다', '문서가 길어 읽는 데 부담이 되었다', *NONE_OPTIONS, '기타']},
+    {'id': '1-4', 'kind': 'one', 'text': '청년정책에 신청하거나 지원을 받은 경험이 있습니까?', 'hint': '여러 번의 경험이 있다면 가장 최근 경험을 기준으로 응답해 주세요.',
+     'options': ['신청한 적이 없다', '신청하여 지원을 받았다', '신청했지만 최종적으로 지원을 받지 못했다', '현재 심사 결과나 지급을 기다리고 있다', '기억나지 않는다']},
+]
+PRE_POLICY = {'id': '1-5', 'kind': 'one', 'text': '이번 실험에 참여하기 전, 이 정책에 대해 얼마나 알고 있었습니까?',
+              'options': ['전혀 몰랐다', '이름만 들어봤다', '어떤 지원을 제공하는지 대략 알고 있었다', '주요 지원 조건을 알고 있었다', '세부 지원 조건과 신청 절차까지 알고 있었다']}
+POST = [
+    {'id': '2-1', 'kind': 'likert', 'text': '이 결과는 내가 지원 대상인지 확인하는 데 필요한 조건을 이해하는 데 도움이 되었다.'},
+    {'id': '2-2', 'kind': 'likert', 'text': '이 결과는 정책이 내 상황에 미치는 영향을 이해하는 데 도움이 되었다.'},
+    {'id': '2-3', 'kind': 'one', 'text': '이 문항에서는 아래 보기 중 ‘3번’을 선택해 주세요.', 'options': ['1번', '2번', '3번', '4번', '5번']},
+    {'id': '2-4', 'kind': 'likert', 'text': '이 결과는 신청을 검토하기 위해 다음에 무엇을 해야 하는지 파악하는 데 도움이 되었다.'},
+    {'id': '2-5', 'kind': 'likert', 'text': '이 결과는 담당 기관에 추가로 확인해야 할 내용을 파악하는 데 도움이 되었다.'},
+    {'id': '2-6', 'kind': 'one', 'text': '이 정책을 이해하고 신청 여부를 검토하는 데 어느 결과가 더 도움이 되었습니까?',
+     'options': ['결과 A', '결과 B', '두 결과가 비슷하다', '판단하기 어렵다']},
+    {'id': '2-7', 'kind': 'one', 'other': True, 'text': '위와 같이 응답한 가장 큰 이유는 무엇입니까?', 'hint': '하나만 선택해 주세요.',
+     'options': ['지원 조건을 이해하기 쉬웠다', '내 상황과 관련된 설명이 도움이 되었다', '다음에 해야 할 일을 구체적으로 알려주었다', '미처 생각하지 못했던 확인사항을 알려주었다',
+                 '설명이 읽기 편했다', '설명에 제시된 근거가 명확했다', '두 결과에서 큰 차이를 느끼지 못했다', '어느 결과가 더 도움이 되었는지 판단하기 어려웠다', '기타']},
+    {'id': '2-8', 'kind': 'text', 'text': '두 결과를 읽으면서 설명이 부족하다고 느꼈거나 더 알고 싶었던 내용이 있다면 자유롭게 적어 주세요.',
+     'hint': '선택 응답입니다. 1~2문장으로 작성해 주세요.'},
+]
+
+
+def collect(post, questions):
+    # Reads and checks one page of answers; returns the answers and the ids of questions left unanswered or invalid.
+    answers, errors = {}, []
+    for q in questions:
+        name, options = q['id'], q.get('options', [])
+        if q['kind'] == 'likert':
+            value = {side: post.get(f'{name}-{side}') for side in 'AB'}
+            ok = all(v in ('1', '2', '3', '4', '5') for v in value.values())
+            value = {side: int(v) for side, v in value.items()} if ok else value
+        elif q['kind'] == 'text':
+            value, ok = post.get(name, '').strip()[:1000], True
+        else:
+            picked = [v for v in post.getlist(name) if v in options]
+            if q['kind'] == 'one':
+                picked = picked[:1]
+            ok = bool(picked) and len(picked) <= q.get('max', 1) and not (len(picked) > 1 and set(picked) & set(NONE_OPTIONS))
+            other = post.get(f'{name}-other', '').strip()[:300]
+            if '기타' in picked:
+                ok = ok and bool(other)
+                picked = [f'기타: {other}' if v == '기타' else v for v in picked]
+            value = picked[0] if q['kind'] == 'one' and picked else picked
+        answers[name] = value
+        if not ok:
+            errors.append(name)
+    return answers, errors
+
+
+def form_view(questions, post, errors):
+    # The questions with what the participant already picked, so a page with an error keeps their answers.
+    shown = []
+    for q in questions:
+        name = q['id']
+        item = {**q, 'error': name in errors, 'chosen': post.getlist(name) if post else [], 'other_text': post.get(f'{name}-other', '') if post else '',
+                'value': post.get(name, '') if post else ''}
+        if q['kind'] == 'likert':
+            item['rows'] = [{'side': side, 'name': f'{name}-{side}', 'chosen': post.get(f'{name}-{side}', '') if post else '',
+                             'scale': [{'value': str(n), 'label': label} for n, label in enumerate(AGREE, 1)]} for side in 'AB']
+        shown.append(item)
+    return shown
+
+
+def demo_run(request, key):
+    pk = request.session.get('demo_runs', {}).get(key)
+    return ReviewRun.objects.filter(pk=pk, owner=request.session.session_key or '').first() if pk else None
+
+
+def survey(request):
+    state = request.session.get('survey')
+    if request.method == 'POST' and request.POST.get('action') == 'reset':
+        request.session.pop('survey', None)
+        return redirect('survey')
+    if not state:
+        state = start(request)
+        save(state)
+    doc = next(doc for doc in DEMO_DOCS if doc['key'] == state['order'][state['round']]) if state['stage'] != 'done' else None
+    run = demo_run(request, doc['key']) if doc else None
+    complete = bool(run and is_complete(run))
+    ready = complete and bool(run.baseline)
+    if state['stage'] == 'experience' and ready:
+        state['stage'] = 'post'
+        save(state)
+    questions = {'common': PRE_COMMON, 'pre': [PRE_POLICY], 'post': POST}.get(state['stage'], [])
+    errors = []
+    if request.method == 'POST' and questions:
+        answers, errors = collect(request.POST, questions)
+        if not errors:
+            record = state['rounds'][state['round']]
+            if state['stage'] == 'common':  # Asked once, before the first policy is shown.
+                state['common'] = answers
+                state['stage'] = 'pre'
+            elif state['stage'] == 'pre':
+                record['pre'] = answers
+                state['stage'] = 'experience'
+            else:
+                record['post'] = answers
+                record['policylens_label'] = run.evaluation.get('pipeline')  # Which of 결과 A·B the participant saw was PolicyLens.
+                record['run'] = run.pk
+                state['round'] += 1
+                state['stage'] = 'done' if state['round'] == len(state['order']) else 'pre'
+            request.session['survey'] = state
+            save(state)
+            return redirect('survey')
+    request.session['survey'] = state
+    context = {'state': state, 'doc': doc, 'summary': SUMMARIES.get(doc['key'], []) if doc else [], 'run': None, 'survey_run': run, 'complete': complete, 'demo': True, 'step_number': 1,
+               'questions': form_view(questions, request.POST if errors else None, errors), 'errors': errors,
+               'record': json.dumps(state, ensure_ascii=False, indent=2) if state['stage'] == 'done' else ''}
+    return render(request, 'survey.html', context, status=400 if errors else 200)
+
+
+def save(state):
+    SurveyResponse.objects.update_or_create(participant=state['participant'], defaults={'order': state['order'], 'stage': state['stage'], 'data': state})
+
+
+def export(request):
+    # The researchers' CSV of every response, one row per participant; without SURVEY_EXPORT_TOKEN set the page does not exist.
+    token = setting('SURVEY_EXPORT_TOKEN')
+    if not token or not secrets.compare_digest(request.GET.get('token', ''), token):
+        raise Http404
+    head = ['participant', 'stage', 'created_at', 'updated_at'] + [q['id'] for q in PRE_COMMON]
+    for number in (1, 2):
+        head += [f'p{number}_policy', f'p{number}_run', f'p{number}_policylens_label', f'p{number}_1-5']
+        for q in POST:
+            if q['kind'] == 'likert':  # Each score twice: as shown (A·B) and by method, for the paired tests.
+                head += [f'p{number}_{q["id"]}_{side}' for side in ('A', 'B', 'policylens', 'llm')]
+            else:
+                head.append(f'p{number}_{q["id"]}')
+    response = HttpResponse(content_type='text/csv; charset=utf-8')
+    response['Content-Disposition'] = 'attachment; filename="survey_responses.csv"'
+    response.write('﻿')  # Excel reads the Korean text as UTF-8 only with this mark.
+    writer = csv.writer(response)
+    writer.writerow(head)
+    for saved in SurveyResponse.objects.order_by('created_at'):
+        data = saved.data
+        row = {'participant': saved.participant, 'stage': saved.stage, 'created_at': saved.created_at.isoformat(), 'updated_at': saved.updated_at.isoformat(),
+               **{key: '; '.join(value) if isinstance(value, list) else value for key, value in data.get('common', {}).items()}}
+        for number, record in enumerate(data.get('rounds', []), 1):
+            label = record.get('policylens_label')
+            row.update({f'p{number}_policy': record.get('policy'), f'p{number}_run': record.get('run'), f'p{number}_policylens_label': label,
+                        f'p{number}_1-5': record.get('pre', {}).get('1-5')})
+            for key, value in record.get('post', {}).items():
+                if isinstance(value, dict):
+                    row.update({f'p{number}_{key}_{side}': score for side, score in value.items()})
+                    if label in ('A', 'B'):
+                        row[f'p{number}_{key}_policylens'] = value[label]
+                        row[f'p{number}_{key}_llm'] = value['B' if label == 'A' else 'A']
+                else:
+                    row[f'p{number}_{key}'] = value
+        writer.writerow([row.get(column, '') for column in head])
+    return response
+
+
+def start(request):
+    # A new participant gets a random ID and a coin flip for which demo document comes first, so each order has a 50% chance.
+    order = [doc['key'] for doc in DEMO_DOCS]
+    if random.random() < 0.5:
+        order.reverse()
+    request.session['demo'] = True
+    request.session['demo_runs'] = {}  # Earlier demo runs of this browser are not this participant's.
+    return {'participant': f'P-{secrets.token_hex(4).upper()}', 'order': order, 'round': 0, 'stage': 'common', 'rounds': [{'policy': key} for key in order]}
