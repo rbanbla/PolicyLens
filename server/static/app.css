@@ -1084,6 +1084,12 @@ small,.subtle {
 .me-input>.subtle {
   margin-top:8px
 }
+.me-criteria {
+  margin:6px 0 0;
+  padding-left:20px;
+  font-size:14px;
+  line-height:1.6
+}
 .me-questions {
   display:none
 }

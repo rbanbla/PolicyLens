@@ -20,9 +20,12 @@
 </label>{% endfor %}</div>
 <div class="deckbar" aria-hidden="true"><i></i><span>{% trans '옆으로 넘겨 역할 보기' %}</span></div>
 {% if not selected and not run.demo %}<details class="text-input me-input">
-<summary>{% trans '내 처지 알려주기 (선택)' %} <span>＋</span>
+<summary>{% trans '검토에 중요한 내 사정 적기 (선택)' %} <span>＋</span>
 </summary>
-<p class="subtle">{% trans '역할을 고르면 이 정책을 검토하는 데 중요한 질문이 나와요. 답한 내용은 토론과 비교용 단일 프롬프트에 똑같이 들어가요.' %}</p>
+<p class="subtle">{% trans 'AI는 역할마다 가상 인물을 세워 토론해요. 이 정책 검토에 중요한 내 사정이 있다면 적어 주세요. 적은 내용은 가상 인물 대신 내 사정으로 반영되고, 비교용 단일 프롬프트에도 똑같이 들어가요.' %}</p>
+<p class="subtle">{% trans '검토에 중요한 사정은 이런 것이에요. 답에 따라 주의할 조항이 달라져요.' %}</p>
+<ul class="me-criteria subtle"><li>{% trans '자격에 걸리는 처지: 나이, 소득, 가구, 주거 형태, 학업이나 취업 상태' %}</li><li>{% trans '받거나 내야 하는 돈: 지금 내는 월세나 등록금, 받고 있는 지원금' %}</li><li>{% trans '기한과 일정: 신청이나 서류 제출 기한을 맞추기 어려운 사정' %}</li><li>{% trans '이미 받는 다른 지원: 중복해서 받을 수 없게 막힐 수 있는 것' %}</li><li>{% trans '기관이나 사업자 역할이라면: 맡은 업무, 인력, 예산 사정' %}</li></ul>
+<p class="subtle">{% trans '이름, 연락처, 주민등록번호 같은 신원 정보는 적지 마세요. 역할을 고르면 그 역할에 맞는 질문이 나와요.' %}</p>
 {% for role in cast %}{% if role.questions %}{% with number=forloop.counter0 %}<div class="me-questions me-role-{{ number }}">{% for question in role.questions %}
 <label><span class="field-label">{{ question }}</span><input name="answer-{{ number }}-{{ forloop.counter0 }}" maxlength="500"></label>{% endfor %}
 </div>{% endwith %}{% endif %}{% endfor %}

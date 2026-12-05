@@ -1288,11 +1288,32 @@ msgstr "Debated, but not picked as a clause to watch."
 msgid "토론하지 않은 메모예요."
 msgstr "A note that was not debated."
 
-msgid "내 처지 알려주기 (선택)"
-msgstr "Tell us about your situation (optional)"
+msgid "검토에 중요한 내 사정 적기 (선택)"
+msgstr "Add what matters about you for this review (optional)"
 
-msgid "역할을 고르면 이 정책을 검토하는 데 중요한 질문이 나와요. 답한 내용은 토론과 비교용 단일 프롬프트에 똑같이 들어가요."
-msgstr "Pick a role to see questions that matter for reviewing this policy. Your answers go into the debate and into the single prompt used for comparison alike."
+msgid "AI는 역할마다 가상 인물을 세워 토론해요. 이 정책 검토에 중요한 내 사정이 있다면 적어 주세요. 적은 내용은 가상 인물 대신 내 사정으로 반영되고, 비교용 단일 프롬프트에도 똑같이 들어가요."
+msgstr "The AI gives each role an invented person for the debate. If something about you matters for reviewing this policy, write it here. It replaces the invented person's situation and goes into the single prompt used for comparison too."
 
 msgid "역할마다 사용자에게 물을 질문은 3개 이내로 쓰세요."
 msgstr "Write at most three questions for the user per role."
+
+msgid "검토에 중요한 사정은 이런 것이에요. 답에 따라 주의할 조항이 달라져요."
+msgstr "These are the things that matter for the review; your answers change which clauses you need to watch."
+
+msgid "자격에 걸리는 처지: 나이, 소득, 가구, 주거 형태, 학업이나 취업 상태"
+msgstr "Your standing for eligibility: age, income, household, housing, study or work status"
+
+msgid "받거나 내야 하는 돈: 지금 내는 월세나 등록금, 받고 있는 지원금"
+msgstr "Money you receive or pay: current rent or tuition, support you already get"
+
+msgid "기한과 일정: 신청이나 서류 제출 기한을 맞추기 어려운 사정"
+msgstr "Deadlines and timing: anything that makes an application or filing deadline hard to meet"
+
+msgid "이미 받는 다른 지원: 중복해서 받을 수 없게 막힐 수 있는 것"
+msgstr "Other support you already get: anything that could rule out receiving both"
+
+msgid "기관이나 사업자 역할이라면: 맡은 업무, 인력, 예산 사정"
+msgstr "For an agency or business role: your duties, staff and budget"
+
+msgid "이름, 연락처, 주민등록번호 같은 신원 정보는 적지 마세요. 역할을 고르면 그 역할에 맞는 질문이 나와요."
+msgstr "Do not write your name, contact details or ID numbers. Pick a role to see the questions for it."
