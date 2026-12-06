@@ -1,18 +1,19 @@
-{% extends 'base.html' %}
+{% extends 'base.html' %}{% load i18n %}
+{% block lang_switch %}{% include 'lang_switch.html' %}{% endblock %}
 {% block hero %}<section class="hero">
 <div class="hero-text">
-{% if state.stage == 'intro' %}<span class="kicker">사용자 연구 · 예상 소요 시간 5~10분</span>
-<h1>PolicyLens 사용자 연구에 참여해 주셔서 감사합니다</h1>
-<p class="lead">대학생들이 청년정책을 알아보면서 어떤 어려움을 겪는지, 정책에 대한 설명이 이를 이해하는 데 얼마나 도움이 되는지 알아보기 위한 설문입니다.</p>
-{% elif state.stage == 'common' %}<span class="kicker">사용자 연구 · 사전 설문</span>
-<h1>청년정책 경험에 대한 질문</h1>
-<p class="lead">평소 경험과 본인의 생각을 바탕으로 응답해 주세요.</p>
-{% elif state.stage == 'thanks' or state.stage == 'done' %}<span class="kicker">설문 완료</span>
-<h1>설문에 응답해 주셔서 감사합니다</h1>
-<p class="lead">두 정책에 대한 설문을 모두 마쳤습니다.</p>
-{% else %}<span class="kicker">정책 {{ state.round|add:1 }} / {{ state.order|length }} · {% if state.stage == 'pre' %}정책 확인{% elif state.stage == 'experience' %}서비스 체험{% else %}사후 설문{% endif %}</span>
+{% if state.stage == 'intro' %}<span class="kicker">{% trans '사용자 연구 · 예상 소요 시간 5~10분' %}</span>
+<h1>{% trans 'PolicyLens 사용자 연구에 참여해 주셔서 감사합니다' %}</h1>
+<p class="lead">{% trans '대학생들이 청년정책을 알아보면서 어떤 어려움을 겪는지, 정책에 대한 설명이 이를 이해하는 데 얼마나 도움이 되는지 알아보기 위한 설문입니다.' %}</p>
+{% elif state.stage == 'common' %}<span class="kicker">{% trans '사용자 연구 · 사전 설문' %}</span>
+<h1>{% trans '청년정책 경험에 대한 질문' %}</h1>
+<p class="lead">{% trans '평소 경험과 본인의 생각을 바탕으로 응답해 주세요.' %}</p>
+{% elif state.stage == 'thanks' or state.stage == 'done' %}<span class="kicker">{% trans '설문 완료' %}</span>
+<h1>{% trans '설문에 응답해 주셔서 감사합니다' %}</h1>
+<p class="lead">{% trans '두 정책에 대한 설문을 모두 마쳤습니다.' %}</p>
+{% else %}<span class="kicker">{% blocktrans with number=state.round|add:1 total=state.order|length %}정책 {{ number }} / {{ total }}{% endblocktrans %} · {% if state.stage == 'pre' %}{% trans '정책 확인' %}{% elif state.stage == 'experience' %}{% trans '서비스 체험' %}{% else %}{% trans '사후 설문' %}{% endif %}</span>
 <h1>{{ doc.title }}</h1>
-<p class="lead">{% if state.stage == 'pre' %}이번에 살펴볼 정책이에요. 아래 정책을 확인하고 질문에 응답해 주세요.{% elif state.stage == 'experience' %}이 정책 문서로 PolicyLens를 끝까지 진행한 뒤, 마지막에 두 결과를 비교해 주세요.{% else %}두 결과를 모두 읽은 후 각각의 설명이 얼마나 도움이 되었는지 응답해 주세요. 두 결과에 같은 점수를 선택해도 됩니다.{% endif %}</p>
+<p class="lead">{% if state.stage == 'pre' %}{% trans '이번에 살펴볼 정책이에요. 아래 정책을 확인하고 질문에 응답해 주세요.' %}{% elif state.stage == 'experience' %}{% trans '이 정책 문서로 PolicyLens를 끝까지 진행한 뒤, 마지막에 두 결과를 비교해 주세요.' %}{% else %}{% trans '두 결과를 모두 읽은 후 각각의 설명이 얼마나 도움이 되었는지 응답해 주세요. 두 결과에 같은 점수를 선택해도 됩니다.' %}{% endif %}</p>
 {% endif %}
 </div>
 </section>{% endblock %}
@@ -46,44 +47,44 @@
 @media(max-width:600px){.likert-row{grid-template-columns:minmax(0,1fr)}}
 </style>
 {% if state.stage in survey_stages %}<ol class="survey-steps">
-<li>참여자 {{ state.participant }}</li>
-<li class="{% if state.stage == 'common' %}is-now{% else %}is-done{% endif %}">사전 설문{% if state.stage != 'common' %} · 완료{% endif %}</li>
+<li>{% blocktrans with id=state.participant %}참여자 {{ id }}{% endblocktrans %}</li>
+<li class="{% if state.stage == 'common' %}is-now{% else %}is-done{% endif %}">{% trans '사전 설문' %}{% if state.stage != 'common' %} · {% trans '완료' %}{% endif %}</li>
 {% for key in state.order %}{% with number=forloop.counter0 %}
-<li class="{% if number < state.round %}is-done{% elif number == state.round and state.stage != 'common' %}is-now{% endif %}">정책 {{ forloop.counter }}{% if number < state.round %} · 완료{% elif number == state.round and state.stage != 'common' %} · {% if state.stage == 'pre' %}정책 확인{% elif state.stage == 'experience' %}체험{% else %}사후 설문{% endif %}{% endif %}</li>
+<li class="{% if number < state.round %}is-done{% elif number == state.round and state.stage != 'common' %}is-now{% endif %}">{% blocktrans with n=forloop.counter %}정책 {{ n }}{% endblocktrans %}{% if number < state.round %} · {% trans '완료' %}{% elif number == state.round and state.stage != 'common' %} · {% if state.stage == 'pre' %}{% trans '정책 확인' %}{% elif state.stage == 'experience' %}{% trans '체험' %}{% else %}{% trans '사후 설문' %}{% endif %}{% endif %}</li>
 {% endwith %}{% endfor %}
 </ol>{% endif %}
 
 {% if state.stage == 'common' or state.stage == 'pre' or state.stage == 'post' %}
 <form method="post">{% csrf_token %}
-{% if errors %}<p class="error" role="alert">표시된 문항에 응답해 주세요.</p>{% endif %}
+{% if errors %}<p class="error" role="alert">{% trans '표시된 문항에 응답해 주세요.' %}</p>{% endif %}
 {% if state.stage == 'pre' %}<section class="panel">
-<span class="kicker">정책 {{ state.round|add:1 }}</span>
+<span class="kicker">{% blocktrans with n=state.round|add:1 %}정책 {{ n }}{% endblocktrans %}</span>
 <h2>{{ doc.title }}</h2>
 <p class="hint">{{ doc.source }}</p>
-{% if summary %}<details class="survey-summary"><summary>요약 보기</summary>
+{% if summary %}<details class="survey-summary"><summary>{% trans '요약 보기' %}</summary>
 <ul>{% for line in summary %}<li>{{ line }}</li>{% endfor %}</ul>
 </details>{% endif %}
 </section>{% endif %}
 {% if state.stage == 'post' %}<div class="page-action">
-<span class="subtle">결과를 다시 보고 싶다면 비교 화면을 새 탭에서 열 수 있어요.</span>
-<a class="secondary" href="{% url 'compare' survey_run.pk %}" target="_blank" rel="noopener">두 결과 다시 보기 ↗</a>
+<span class="subtle">{% trans '결과를 다시 보고 싶다면 비교 화면을 새 탭에서 열 수 있어요.' %}</span>
+<a class="secondary" href="{% url 'compare' survey_run.pk %}" target="_blank" rel="noopener">{% trans '두 결과 다시 보기' %} ↗</a>
 </div>{% endif %}
 {% for q in questions %}<fieldset class="panel survey-q{% if q.error %} is-error{% endif %}">
 <legend>{{ q.id }}. {{ q.text }}</legend>
 {% if q.hint %}<p class="hint">{{ q.hint }}</p>{% endif %}
 {% if q.kind == 'likert' %}{% for row in q.rows %}<div class="likert-row">
-<strong>결과 {{ row.side }}</strong>
-<div class="compare-choice" role="radiogroup" aria-label="결과 {{ row.side }}">{% for option in row.scale %}
+<strong>{% blocktrans with side=row.side %}결과 {{ side }}{% endblocktrans %}</strong>
+<div class="compare-choice" role="radiogroup" aria-label="{% blocktrans with side=row.side %}결과 {{ side }}{% endblocktrans %}">{% for option in row.scale %}
 <label><input type="radio" name="{{ row.name }}" value="{{ option.value }}"{% if option.value == row.chosen %} checked{% endif %} required> {{ option.label }}</label>{% endfor %}</div>
 </div>{% endfor %}
 {% elif q.kind == 'text' %}<textarea name="{{ q.id }}" maxlength="1000" rows="3">{{ q.value }}</textarea>
-{% else %}<div class="compare-choice">{% for option in q.options %}
-<label><input type="{% if q.kind == 'many' %}checkbox{% else %}radio{% endif %}" name="{{ q.id }}" value="{{ option }}"{% if option in q.chosen %} checked{% endif %}{% if q.kind == 'one' %} required{% endif %}> {{ option }}</label>{% endfor %}</div>
-{% if q.other %}<input class="survey-other" name="{{ q.id }}-other" value="{{ q.other_text }}" maxlength="300" placeholder="‘기타’를 골랐다면 내용을 적어 주세요" aria-label="{{ q.id }} 기타 내용">{% endif %}
+{% else %}<div class="compare-choice">{% for option in q.choices %}
+<label><input type="{% if q.kind == 'many' %}checkbox{% else %}radio{% endif %}" name="{{ q.id }}" value="{{ option.value }}"{% if option.value in q.chosen %} checked{% endif %}{% if q.kind == 'one' %} required{% endif %}> {{ option.label }}</label>{% endfor %}</div>
+{% if q.other %}<input class="survey-other" name="{{ q.id }}-other" value="{{ q.other_text }}" maxlength="300" placeholder="{% trans '‘기타’를 골랐다면 내용을 적어 주세요' %}" aria-label="{% blocktrans with id=q.id %}{{ id }} 기타 내용{% endblocktrans %}">{% endif %}
 {% endif %}
-{% if q.error %}<p class="error">{% if q.kind == 'many' %}최대 {{ q.max }}개까지, 함께 고를 수 없는 항목은 따로 선택해 주세요. ‘기타’를 골랐다면 내용을 적어 주세요.{% elif q.other %}응답을 선택해 주세요. ‘기타’를 골랐다면 내용을 적어 주세요.{% else %}응답을 선택해 주세요.{% endif %}</p>{% endif %}
+{% if q.error %}<p class="error">{% if q.kind == 'many' %}{% blocktrans with max=q.max %}최대 {{ max }}개까지, 함께 고를 수 없는 항목은 따로 선택해 주세요. ‘기타’를 골랐다면 내용을 적어 주세요.{% endblocktrans %}{% elif q.other %}{% trans '응답을 선택해 주세요. ‘기타’를 골랐다면 내용을 적어 주세요.' %}{% else %}{% trans '응답을 선택해 주세요.' %}{% endif %}</p>{% endif %}
 </fieldset>{% endfor %}
-<div class="survey-actions"><button class="primary">{% if state.stage == 'common' %}사전 설문 제출하고 정책 확인{% elif state.stage == 'pre' %}응답하고 체험 시작{% elif state.round|add:1 == state.order|length %}사후 설문 제출하고 마치기{% else %}사후 설문 제출하고 다음 정책으로{% endif %} <span>→</span></button></div>
+<div class="survey-actions"><button class="primary">{% if state.stage == 'common' %}{% trans '사전 설문 제출하고 정책 확인' %}{% elif state.stage == 'pre' %}{% trans '응답하고 체험 시작' %}{% elif state.round|add:1 == state.order|length %}{% trans '사후 설문 제출하고 마치기' %}{% else %}{% trans '사후 설문 제출하고 다음 정책으로' %}{% endif %} <span>→</span></button></div>
 </form>
 
 {% elif state.stage == 'experience' %}
@@ -91,70 +92,70 @@
 <h2>{{ doc.title }}</h2>
 <p class="hint">{{ doc.source }}</p>
 <ol>
-<li>핵심 요약을 읽고 자신의 입장을 고릅니다.</li>
-<li>쟁점 찾기 → 쟁점 토론 → 주의 조항까지 진행합니다.</li>
-<li>마지막 화면에서 <strong>결과 비교하기</strong>를 눌러 결과 A와 결과 B를 모두 읽습니다.</li>
-<li>비교 화면의 <strong>사후 설문으로</strong> 버튼을 눌러 돌아옵니다.</li>
+<li>{% trans '핵심 요약을 읽고 자신의 입장을 고릅니다.' %}</li>
+<li>{% trans '쟁점 찾기 → 쟁점 토론 → 주의 조항까지 진행합니다.' %}</li>
+<li>{% blocktrans trimmed %}마지막 화면에서 <strong>결과 비교하기</strong>를 눌러 결과 A와 결과 B를 모두 읽습니다.{% endblocktrans %}</li>
+<li>{% blocktrans trimmed %}비교 화면의 <strong>사후 설문으로</strong> 버튼을 눌러 돌아옵니다.{% endblocktrans %}</li>
 </ol>
 {% if not survey_run %}<form method="post" action="{% url 'demo' %}" class="survey-actions">{% csrf_token %}
-<button class="primary" name="sample" value="{{ doc.key }}">이 문서로 체험 시작 <span>→</span></button>
+<button class="primary" name="sample" value="{{ doc.key }}">{% trans '이 문서로 체험 시작' %} <span>→</span></button>
 </form>
 {% else %}<div class="survey-actions">
-<a class="primary" href="{% if complete %}{% url 'compare' survey_run.pk %}{% else %}{% url 'review' survey_run.pk %}{% endif %}">체험 이어가기 <span>→</span></a>
+<a class="primary" href="{% if complete %}{% url 'compare' survey_run.pk %}{% else %}{% url 'review' survey_run.pk %}{% endif %}">{% trans '체험 이어가기' %} <span>→</span></a>
 </div>
-<p class="hint">결과 비교 화면에서 두 결과가 모두 보이면 사후 설문으로 넘어갈 수 있어요.</p>{% endif %}
+<p class="hint">{% trans '결과 비교 화면에서 두 결과가 모두 보이면 사후 설문으로 넘어갈 수 있어요.' %}</p>{% endif %}
 </section>
 
 {% elif state.stage == 'intro' %}
 <form method="post">{% csrf_token %}
 <section class="panel survey-intro">
-<h2>설문 안내</h2>
-<p>두 개의 청년정책에 대해 차례로 진행하며, 예상 소요 시간은 <strong>5~10분</strong>입니다.</p>
+<h2>{% trans '설문 안내' %}</h2>
+<p>{% blocktrans trimmed %}두 개의 청년정책에 대해 차례로 진행하며, 예상 소요 시간은 <strong>5~10분</strong>입니다.{% endblocktrans %}</p>
 <ol>
-<li>청년정책을 알아본 경험에 대한 간단한 사전 설문</li>
-<li>정책을 확인하고, 그 정책을 얼마나 알고 있었는지 응답</li>
-<li>PolicyLens 서비스로 정책 문서를 살펴보고 두 가지 결과 비교</li>
-<li>두 결과가 얼마나 도움이 되었는지 사후 설문</li>
+<li>{% trans '청년정책을 알아본 경험에 대한 간단한 사전 설문' %}</li>
+<li>{% trans '정책을 확인하고, 그 정책을 얼마나 알고 있었는지 응답' %}</li>
+<li>{% trans 'PolicyLens 서비스로 정책 문서를 살펴보고 두 가지 결과 비교' %}</li>
+<li>{% trans '두 결과가 얼마나 도움이 되었는지 사후 설문' %}</li>
 </ol>
-<p class="hint">정답이 있는 시험이 아니에요. 평소 경험과 생각대로 편하게 응답해 주세요.</p>
+<p class="hint">{% trans '정답이 있는 시험이 아니에요. 평소 경험과 생각대로 편하게 응답해 주세요.' %}</p>
 </section>
 <section class="panel survey-consent">
-<h3>개인정보 수집·이용 동의</h3>
+<h3>{% trans '개인정보 수집·이용 동의' %}</h3>
 <ul>
-<li><strong>수집 항목:</strong> 설문 응답, 서비스 이용 기록. 무작위로 만든 참여자 번호로만 연결하며 이름·학번은 수집하지 않습니다.</li>
-<li><strong>이용 목적:</strong> 수업 사용자 연구의 결과 분석</li>
-<li><strong>보유 기간:</strong> 연구 종료 후 파기</li>
-<li><strong>동의 거부:</strong> 동의하지 않을 수 있으며, 이 경우 설문에 참여할 수 없습니다. 참여 중에도 언제든 그만둘 수 있습니다.</li>
+<li><strong>{% trans '수집 항목:' %}</strong> {% trans '설문 응답, 서비스 이용 기록. 무작위로 만든 참여자 번호로만 연결하며 이름·학번은 수집하지 않습니다.' %}</li>
+<li><strong>{% trans '이용 목적:' %}</strong> {% trans '수업 사용자 연구의 결과 분석' %}</li>
+<li><strong>{% trans '보유 기간:' %}</strong> {% trans '연구 종료 후 파기' %}</li>
+<li><strong>{% trans '동의 거부:' %}</strong> {% trans '동의하지 않을 수 있으며, 이 경우 설문에 참여할 수 없습니다. 참여 중에도 언제든 그만둘 수 있습니다.' %}</li>
 </ul>
 {% if form_error %}<p class="error" role="alert">{{ form_error }}</p>{% endif %}
-<label class="survey-check"><input type="checkbox" name="consent" value="yes" required> 위 내용을 읽었으며 개인정보 수집·이용에 동의합니다.</label>
+<label class="survey-check"><input type="checkbox" name="consent" value="yes" required> {% trans '위 내용을 읽었으며 개인정보 수집·이용에 동의합니다.' %}</label>
 </section>
-<div class="survey-actions"><button class="primary">설문 시작하기 <span>→</span></button></div>
+<div class="survey-actions"><button class="primary">{% trans '설문 시작하기' %} <span>→</span></button></div>
 </form>
 
 {% elif state.stage == 'thanks' %}
 <form method="post" class="panel survey-consent">{% csrf_token %}
-<h2>경품 응모 (선택)</h2>
-<p class="hint">경품을 원하시면 휴대전화 번호를 남겨 주세요. 원하지 않으면 비워 두고 완료를 누르시면 됩니다.</p>
+<h2>{% trans '경품 응모 (선택)' %}</h2>
+<p class="hint">{% trans '경품을 원하시면 휴대전화 번호를 남겨 주세요. 원하지 않으면 비워 두고 완료를 누르시면 됩니다.' %}</p>
 {% if form_error %}<p class="error" role="alert">{{ form_error }}</p>{% endif %}
-<label class="field-label" for="phone">휴대전화 번호 <span>선택</span></label>
+<label class="field-label" for="phone">{% trans '휴대전화 번호' %} <span>{% trans '선택' %}</span></label>
 <input id="phone" name="phone" value="{{ phone }}" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="010-1234-5678">
 <ul>
-<li><strong>수집 항목·목적:</strong> 휴대전화 번호, 경품 지급 연락</li>
-<li><strong>보유 기간:</strong> 경품 지급 후 즉시 파기. 설문 응답과 분리해 보관합니다.</li>
+<li><strong>{% trans '수집 항목·목적:' %}</strong> {% trans '휴대전화 번호, 경품 지급 연락' %}</li>
+<li><strong>{% trans '보유 기간:' %}</strong> {% trans '경품 지급 후 즉시 파기. 설문 응답과 분리해 보관합니다.' %}</li>
 </ul>
-<label class="survey-check"><input type="checkbox" name="phone_consent" value="yes"> 번호를 남기는 경우, 경품 지급을 위한 전화번호 수집·이용에 동의합니다.</label>
-<div class="survey-actions"><button class="primary">완료 <span>→</span></button></div>
+<label class="survey-check"><input type="checkbox" name="phone_consent" value="yes"> {% trans '번호를 남기는 경우, 경품 지급을 위한 전화번호 수집·이용에 동의합니다.' %}</label>
+<div class="survey-actions"><button class="primary">{% trans '완료' %} <span>→</span></button></div>
 </form>
 
 {% else %}
 <section class="panel">
-<h2>모든 응답이 저장되었습니다</h2>
-<p class="hint">참여해 주셔서 감사합니다. 이 창을 닫으셔도 됩니다.</p>
+<h2>{% trans '모든 응답이 저장되었습니다' %}</h2>
+<p class="hint">{% trans '참여해 주셔서 감사합니다. 이 창을 닫으셔도 됩니다.' %}</p>
 </section>
 {% endif %}
 
 {% if state.stage in survey_stages %}<form method="post" class="survey-actions">{% csrf_token %}
-<button class="secondary" name="action" value="reset" onclick="return confirm('처음부터 다시 시작할까요? 지금까지의 응답이 사라집니다.')">처음부터 다시</button>
+<button class="secondary" name="action" value="reset" onclick="return confirm('{% filter escapejs %}{% trans '처음부터 다시 시작할까요? 지금까지의 응답이 사라집니다.' %}{% endfilter %}')">{% trans '처음부터 다시' %}</button>
 </form>{% endif %}
 {% endblock %}

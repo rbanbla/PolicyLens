@@ -48,8 +48,8 @@
 {% if run.evaluation.note %}<p class="compare-text">{{ run.evaluation.note }}</p>{% endif %}
 </section>
 {% elif survey %}<div class="page-action">
-<span class="subtle">두 결과를 모두 읽었다면 사후 설문에서 평가해 주세요.</span>
-<a class="primary" href="{% url 'survey' %}">사후 설문으로 <span>→</span></a>
+<span class="subtle">{% trans '두 결과를 모두 읽었다면 사후 설문에서 평가해 주세요.' %}</span>
+<a class="primary" href="{% url 'survey' %}">{% trans '사후 설문으로' %} <span>→</span></a>
 </div>
 {% else %}<form class="panel recovery compare-form" method="post" action="{% url 'compare_rate' run.pk %}">{% csrf_token %}
 <fieldset class="compare-choice">

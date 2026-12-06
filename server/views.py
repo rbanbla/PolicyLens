@@ -27,20 +27,22 @@ CONFLICT = gettext_noop('다른 요청에서 단계가 진행되었습니다. �
 STEP_NUMBER = {'summary': 2, 'discussion': 3, 'review': 4, 'proposal': 5}  # Lights the header pipeline up to this page.
 # The user-study demo offers these two documents instead of an upload; a participant reviews each once.
 DEMO_DOCS = [
-    {'key': 'stipend', 'file': 'stipend.pdf', 'title': '2026년 이공계 연구생활장려금 지원 사업 시행계획', 'source': '과학기술정보통신부 · 2025.12 · 33쪽'},
-    {'key': 'rent', 'file': 'rent.pdf', 'title': '2026년 서울시 청년월세지원 모집 공고', 'source': '서울특별시 공고 제2026-1440호 · 2026.4.30 · 13쪽'},
+    {'key': 'stipend', 'file': 'stipend.pdf', 'title': gettext_noop('2026년 이공계 연구생활장려금 지원 사업 시행계획'), 'source': gettext_noop('과학기술정보통신부 · 2025.12 · 33쪽')},
+    {'key': 'rent', 'file': 'rent.pdf', 'title': gettext_noop('2026년 서울시 청년월세지원 모집 공고'), 'source': gettext_noop('서울특별시 공고 제2026-1440호 · 2026.4.30 · 13쪽')},
 ]
 
 
 @lru_cache(maxsize=None)
-def demo_template(key):
+def demo_template(key, language='ko'):
     # The full runs manage.py build_demo saved, one per role; without the file the demo calls the model live.
-    path = settings.BASE_DIR / 'data' / 'demo' / f'{key}.json'
+    # In English, the copy manage.py translate_demo made of them, when there is one.
+    folder = settings.BASE_DIR / 'data' / 'demo'
+    path = folder / f'{key}.en.json' if language == 'en' and (folder / f'{key}.en.json').exists() else folder / f'{key}.json'
     return json.loads(path.read_text(encoding='utf-8')) if path.exists() else None
 
 
 def saved_role(run):
-    template = demo_template(run.demo) if run.demo else None
+    template = demo_template(run.demo, run.language) if run.demo else None
     return template['roles'][run.selected_role] if template and run.selected_role is not None else None
 
 
@@ -117,13 +119,13 @@ def demo(request):
         try:
             if not doc:
                 raise ValueError(_('문서를 다시 골라 주세요.'))
-            template = demo_template(doc['key'])
+            template = demo_template(doc['key'], request.session.get('language', 'ko'))
             if template:
                 pages = template['pages']  # The pages the saved run cited, so its quotes match what is shown.
             else:
                 with open(settings.BASE_DIR / 'data' / 'demo' / doc['file'], 'rb') as file:
                     pages = read_pages(File(file, doc['file']), '')
-            run = new_run(request, doc['title'], pages)
+            run = new_run(request, _(doc['title']), pages)
         except (ValueError, OSError) as exc:
             error = str(exc)
         else:
@@ -138,7 +140,7 @@ def demo(request):
     request.session['demo'] = True
     started = request.session.get('demo_runs', {})
     finished = {run.pk for run in ReviewRun.objects.filter(pk__in=started.values(), owner=request.session.session_key or '') if is_complete(run)}
-    docs = [{**doc, 'done': started.get(doc['key']) in finished} for doc in DEMO_DOCS]
+    docs = [{**doc, 'title': _(doc['title']), 'source': _(doc['source']), 'done': started.get(doc['key']) in finished} for doc in DEMO_DOCS]
     return render(request, 'demo.html', {'error': error, 'docs': docs, 'demo': True, 'cast': sample_cast(), 'step_number': 1})
 
 def in_survey(request):

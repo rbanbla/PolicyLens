@@ -1,0 +1,4 @@
+{% load i18n %}{% get_current_language as LANGUAGE_CODE %}<div class="lang-switch" data-lang="{{ LANGUAGE_CODE }}" role="group" aria-label="Language">
+<a href="?lang=ko" lang="ko" {% if LANGUAGE_CODE == 'ko' %}aria-current="true"{% endif %}>한국어</a>
+<a href="?lang=en" lang="en" {% if LANGUAGE_CODE == 'en' %}aria-current="true"{% endif %}>English</a>
+</div>

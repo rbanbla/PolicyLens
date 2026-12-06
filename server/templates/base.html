@@ -19,7 +19,7 @@
 <circle class="node" cx="1210" cy="270" r="5"></circle>
 </svg>
 <div class="topbar">
-<a href="{% if demo %}{% url 'demo' %}{% else %}{% url 'home' %}{% endif %}" class="brand">
+<a href="{% if survey %}{% url 'survey' %}{% elif demo %}{% url 'demo' %}{% else %}{% url 'home' %}{% endif %}" class="brand">
 <span class="brand-icon" aria-hidden="true">p<span>l</span>
 </span>PolicyLens</a>
 {% include 'journey.html' %}

@@ -1,8 +1,5 @@
 {% extends 'base.html' %}{% load i18n %}
-{% block lang_switch %}{% get_current_language as LANGUAGE_CODE %}<div class="lang-switch" data-lang="{{ LANGUAGE_CODE }}" role="group" aria-label="Language">
-<a href="?lang=ko" lang="ko" {% if LANGUAGE_CODE == 'ko' %}aria-current="true"{% endif %}>한국어</a>
-<a href="?lang=en" lang="en" {% if LANGUAGE_CODE == 'en' %}aria-current="true"{% endif %}>English</a>
-</div>{% endblock %}
+{% block lang_switch %}{% include 'lang_switch.html' %}{% endblock %}
 {% block hero %}<section class="hero hero-home">
 <div class="hero-text">
 <span class="kicker">STEP 01 · {% trans '문서 넣기' %}</span>

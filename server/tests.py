@@ -2439,3 +2439,36 @@ class DummyModeTests(TestCase):
             self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '0'})
         run.refresh_from_db()
         self.assertIn('모델 제공자 설정이 변경', run.error)
+
+
+class SurveyLanguageTests(TestCase):
+    def test_an_english_survey_shows_english_and_stores_the_korean_answers(self):
+        from .models import SurveyResponse
+        self.assertRedirects(self.client.get('/survey/?lang=en'), '/survey/')
+        page = self.client.get('/survey/')
+        self.assertContains(page, 'class="lang-switch" data-lang="en"')
+        self.assertContains(page, 'Thank you for taking part in the PolicyLens user study')
+        self.assertNotContains(page, '설문 시작하기')
+        self.client.post('/survey/', {'consent': 'yes'})
+        page = self.client.get('/survey/')
+        self.assertContains(page, 'value="전혀 모른다"')  # The stored value stays Korean...
+        self.assertContains(page, '> Nothing at all</label>')  # ...and the label is English.
+        self.client.post('/survey/', {'1-1': '전혀 모른다', '1-2': '0회', '1-3': ['기타'], '1-3-other': 'too long', '1-4': '신청한 적이 없다'})
+        saved = SurveyResponse.objects.get()
+        self.assertEqual(saved.data['language'], 'en')
+        self.assertEqual(saved.data['common']['1-3'], ['기타: too long'])
+        page = self.client.get('/survey/')
+        self.assertContains(page, 'Seoul Youth Monthly Rent Support') if saved.order[0] == 'rent' else self.assertContains(page, 'Graduate Research Stipend')
+        self.assertContains(page, 'Show summary')
+        self.assertContains(page, '<a href="/survey/" class="brand">')  # The logo leads back to the survey, not the demo page.
+
+    def test_the_demo_plays_the_translated_runs_in_english(self):
+        from .views import demo_template
+        folder = settings.BASE_DIR / 'data' / 'demo'
+        for key in ('stipend', 'rent'):
+            if not (folder / f'{key}.en.json').exists():
+                self.assertEqual(demo_template(key, 'en'), demo_template(key, 'ko'))  # No translation yet: the Korean runs play.
+                continue
+            ko, en = demo_template(key, 'ko'), demo_template(key, 'en')
+            self.assertEqual(en['pages'], ko['pages'])  # Quotes are checked against the same Korean pages.
+            self.assertNotEqual(en['analysis']['summary'], ko['analysis']['summary'])
