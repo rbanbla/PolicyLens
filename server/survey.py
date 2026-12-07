@@ -1,33 +1,45 @@
 import csv
+import json
 import random
 import re
 import secrets
+from django.conf import settings
+from django.core.files import File
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.utils.translation import gettext, gettext_noop as _  # _ only marks the Korean texts for makemessages.
 from .models import ReviewRun, SurveyResponse
 from .agents.progress import is_complete
+from .agents.runner import analyze
+from .agents.tools.documents import read_pages
 from .integrations.transport import setting
-from .views import DEMO_DOCS
+from .views import AHEAD, attempt, compare_results, new_run, run_ahead
 
-# The user-study survey wraps the demo: each participant gets both demo documents in a random order and,
-# for each, answers the pre-survey, goes through the demo review and its result comparison, then the post-survey.
+# The user-study survey: each participant gets both survey documents in a random order and, for each, answers the pre-survey,
+# goes through a live review (the role questions on page 2 shape it), then rates result A, then result B, then picks between them.
 # The state lives in the session and is saved to SurveyResponse after every page.
+# The analysis of each document (summary, roles, personas, role questions) is made once by manage.py build_survey, so the review
+# starts without a model call; from the role pick on, the server runs the rest and the comparison answer while the participant reads.
+SURVEY_FOLDER = settings.BASE_DIR / 'data' / 'survey'
+SURVEY_DOCS = [
+    {'key': 'savings', 'file': 'savings.pdf', 'title': _('2026년 희망두배 청년통장 신규 참여자 모집 공고'), 'source': _('서울특별시 공고 제2026-1601호 · 2026.5.26 · 8쪽')},
+    {'key': 'rent', 'file': 'rent.pdf', 'title': _('2026년 서울시 청년월세지원 모집 공고'), 'source': _('서울특별시 공고 제2026-1440호 · 2026.4.30 · 13쪽')},
+]
 
 # Every text below is stored in Korean, so answers and the CSV stay the same in both languages; the page shows them through gettext.
 # A short plain summary of each demo document, shown before the participant rates how well they knew the policy.
 SUMMARIES = {
-    'stipend': [_('이공계 대학원생이 연구와 학업에 전념할 수 있도록 매월 일정 금액 이상의 학생지원금을 보장하는 사업이에요.'),
-                _('석사과정은 매월 80만 원, 박사과정은 매월 110만 원 이상을 받도록 하고, 부족한 금액은 사업비로 채워 줘요.'),
-                _('지원 기간은 2026년 3월부터 2027년 2월까지이고, 50개 이상의 대학이 참여해 대학이 학생별 지급을 관리해요.'),
-                _('연구 활동을 하는 전일제 대학원생이 대상이며, 취업이나 학적 변동이 있으면 지원에서 빠질 수 있어요.')],
+    'savings': [_('서울에 사는 일하는 청년이 월 15만 원을 2년 또는 3년 저축하면, 서울시가 같은 금액을 더해 적립해 주는 사업이에요.'),
+                _('만 18~34세이고 최근 1년간 3개월 이상 일했으며, 본인 근로소득이 월 평균 255만 원 이하여야 해요.'),
+                _('부모(기혼이면 배우자)의 소득과 재산 기준이 있고, 자격을 갖춰도 재산·소득·근로기간 등을 점수로 매겨 10,000명을 뽑아요.'),
+                _('약정 기간 동안 서울에 살면서 기간의 절반 이상 일해야 하고, 비슷한 자산형성 지원을 받은 적이 있으면 참여할 수 없어요.')],
     'rent': [_('서울에 사는 청년의 월세 부담을 줄이기 위해 월세 일부를 지원하는 사업이에요.'),
              _('만 19~39세 청년이 대상이며, 월 최대 20만 원을 최대 12개월 동안 받을 수 있어요.'),
              _('소득·재산·임차 조건을 충족한 신청자 가운데 전산 추첨으로 모두 15,000명을 선정해요.'),
              _('온라인으로 서류를 내야 하고, 주택을 가지고 있거나 과거에 비슷한 지원을 받았다면 신청이 제한될 수 있어요.')],
 }
-SURVEY_STAGES = ('common', 'pre', 'experience', 'post')  # The pages between consent and the closing page, which show progress and a restart.
+SURVEY_STAGES = ('common', 'pre', 'experience', 'post_a', 'post_b', 'post_final')  # The pages between consent and the closing page, which show progress and a restart.
 AGREE = [_('전혀 그렇지 않다'), _('그렇지 않다'), _('보통이다'), _('그렇다'), _('매우 그렇다')]
 NONE_OPTIONS = [_('특별한 어려움이 없었다'), _('알아보거나 신청을 검토한 적이 없다')]
 PRE_COMMON = [
@@ -47,7 +59,8 @@ PRE_POLICY = {'id': '1-5', 'kind': 'one', 'text': _('이번 실험에 참여하�
 POST = [
     {'id': '2-1', 'kind': 'likert', 'text': _('이 결과는 내가 지원 대상인지 확인하는 데 필요한 조건을 이해하는 데 도움이 되었다.')},
     {'id': '2-2', 'kind': 'likert', 'text': _('이 결과는 정책이 내 상황에 미치는 영향을 이해하는 데 도움이 되었다.')},
-    {'id': '2-3', 'kind': 'one', 'text': _('이 문항에서는 아래 보기 중 ‘3번’을 선택해 주세요.'), 'options': [_('1번'), _('2번'), _('3번'), _('4번'), _('5번')]},
+    # The attention check: which option it asks for and where it sits among the first ratings are drawn per participant and policy.
+    {'id': '2-3', 'kind': 'one', 'text': _('이 문항에서는 아래 보기 중 ‘%(n)s번’을 선택해 주세요.'), 'options': [_('1번'), _('2번'), _('3번'), _('4번'), _('5번')]},
     {'id': '2-4', 'kind': 'likert', 'text': _('이 결과는 신청을 검토하기 위해 다음에 무엇을 해야 하는지 파악하는 데 도움이 되었다.')},
     {'id': '2-5', 'kind': 'likert', 'text': _('이 결과는 담당 기관에 추가로 확인해야 할 내용을 파악하는 데 도움이 되었다.')},
     {'id': '2-6', 'kind': 'one', 'text': _('이 정책을 이해하고 신청 여부를 검토하는 데 어느 결과가 더 도움이 되었습니까?'),
@@ -59,14 +72,20 @@ POST = [
      'hint': _('선택 응답입니다. 1~2문장으로 작성해 주세요.')},
 ]
 
+# The post-survey in three pages: result A alone, then result B alone, each rated on the same statements, then the choice between them.
+ATTENTION = next(q for q in POST if q['id'] == '2-3')  # Shown among the first ratings, at the place and with the number record['attention'] holds.
+POST_B = [q for q in POST if q['kind'] == 'likert']
+POST_FINAL = [q for q in POST if q['id'] in ('2-6', '2-7', '2-8')]
+RATED_SIDE = {'post_a': 'A', 'post_b': 'B'}
 
-def collect(post, questions):
+
+def collect(post, questions, sides='AB'):
     # Reads and checks one page of answers; returns the answers and the ids of questions left unanswered or invalid.
     answers, errors = {}, []
     for q in questions:
         name, options = q['id'], q.get('options', [])
         if q['kind'] == 'likert':
-            value = {side: post.get(f'{name}-{side}') for side in 'AB'}
+            value = {side: post.get(f'{name}-{side}') for side in sides}
             ok = all(v in ('1', '2', '3', '4', '5') for v in value.values())
             value = {side: int(v) for side, v in value.items()} if ok else value
         elif q['kind'] == 'text':
@@ -87,18 +106,26 @@ def collect(post, questions):
     return answers, errors
 
 
-def form_view(questions, post, errors):
+def first_ratings(record):
+    # Drawn once, the first time the page is shown, so a page shown again with an error asks the same.
+    attention = record.setdefault('attention', {'answer': random.randint(1, 5), 'position': random.randrange(len(POST_B) + 1)})
+    questions = [*POST_B]
+    questions.insert(attention['position'], {**ATTENTION, 'n': attention['answer']})
+    return questions
+
+
+def form_view(questions, post, errors, sides='AB'):
     # The questions with what the participant already picked, so a page with an error keeps their answers.
     shown = []
     for q in questions:
         name = q['id']
-        item = {**q, 'text': gettext(q['text']), 'hint': gettext(q.get('hint', '')) if q.get('hint') else '',
+        item = {**q, 'text': gettext(q['text']) % {'n': q['n']} if 'n' in q else gettext(q['text']), 'hint': gettext(q.get('hint', '')) if q.get('hint') else '',
                 'choices': [{'value': option, 'label': gettext(option)} for option in q.get('options', [])],
                 'error': name in errors, 'chosen': post.getlist(name) if post else [], 'other_text': post.get(f'{name}-other', '') if post else '',
                 'value': post.get(name, '') if post else ''}
         if q['kind'] == 'likert':
             item['rows'] = [{'side': side, 'name': f'{name}-{side}', 'chosen': post.get(f'{name}-{side}', '') if post else '',
-                             'scale': [{'value': str(n), 'label': gettext(label)} for n, label in enumerate(AGREE, 1)]} for side in 'AB']
+                             'scale': [{'value': str(n), 'label': gettext(label)} for n, label in enumerate(AGREE, 1)]} for side in sides]
         shown.append(item)
     return shown
 
@@ -106,6 +133,25 @@ def form_view(questions, post, errors):
 def demo_run(request, key):
     pk = request.session.get('demo_runs', {}).get(key)
     return ReviewRun.objects.filter(pk=pk, owner=request.session.session_key or '').first() if pk else None
+
+
+def start_run(request, doc):
+    # A live run of the survey document, starting from the analysis build_survey saved for this language; without it, analysis runs live.
+    path = SURVEY_FOLDER / f'{doc["key"]}.{request.session.get("language", "ko")}.json'
+    saved = json.loads(path.read_text(encoding='utf-8')) if path.exists() else None
+    if saved:
+        pages = saved['pages']  # The pages the saved analysis cited, so its quotes match.
+    else:
+        with open(SURVEY_FOLDER / doc['file'], 'rb') as file:
+            pages = read_pages(File(file, doc['file']), '')
+    run = new_run(request, gettext(doc['title']), pages)
+    if saved:
+        run.analysis, run.personas = saved['analysis'], saved['personas']
+        run.save(update_fields=['analysis', 'personas'])
+    else:
+        attempt(run, analyze)
+    request.session['demo_runs'] = {**request.session.get('demo_runs', {}), doc['key']: run.pk}
+    return run
 
 
 def survey(request):
@@ -130,17 +176,23 @@ def survey(request):
             return redirect('survey')
         request.session['survey'] = state
         return render(request, 'survey.html', {'state': state, 'form_error': error, 'phone': request.POST.get('phone', ''), 'survey_stages': SURVEY_STAGES, 'demo': True, 'survey': True, 'step_number': 1}, status=400)
-    doc = next(doc for doc in DEMO_DOCS if doc['key'] == state['order'][state['round']]) if state['stage'] in ('pre', 'experience', 'post') else None
+    doc = next(doc for doc in SURVEY_DOCS if doc['key'] == state['order'][state['round']]) if state['stage'] in SURVEY_STAGES[1:] else None
     run = demo_run(request, doc['key']) if doc else None
+    if request.method == 'POST' and state['stage'] == 'experience' and request.POST.get('action') == 'start' and not run:
+        return redirect('review', pk=start_run(request, doc).pk)
     complete = bool(run and is_complete(run))
-    ready = complete and bool(run.baseline)
-    if state['stage'] == 'experience' and ready:
-        state['stage'] = 'post'
+    if state['stage'] == 'experience' and complete:
+        state['stage'] = 'post_a'
         save(state)
-    questions = {'common': PRE_COMMON, 'pre': [PRE_POLICY], 'post': POST}.get(state['stage'], [])
+    side = RATED_SIDE.get(state['stage'])
+    if side and not run.baseline and run.pk not in AHEAD and (not run.error or request.POST.get('action') == 'retry'):
+        run_ahead(run.pk)  # The comparison answer is normally ready by now; if not, the server makes it while the page waits.
+    result = next((result for result in compare_results(run) if result['label'] == side), None) if side else None
+    questions = {'common': PRE_COMMON, 'pre': [PRE_POLICY], 'post_a': first_ratings(state['rounds'][state['round']]) if doc else [], 'post_b': POST_B,
+                 'post_final': POST_FINAL}.get(state['stage'], [])
     errors = []
-    if request.method == 'POST' and questions:
-        answers, errors = collect(request.POST, questions)
+    if request.method == 'POST' and questions and (result or not side):
+        answers, errors = collect(request.POST, questions, side or 'AB')
         if not errors:
             record = state['rounds'][state['round']]
             if state['stage'] == 'common':  # Asked once, before the first policy is shown.
@@ -150,11 +202,16 @@ def survey(request):
                 record['pre'] = answers
                 state['stage'] = 'experience'
             else:
-                record['post'] = answers
+                post = record.setdefault('post', {})
+                for key, value in answers.items():  # Each rating page adds its side to the same {'A': …, 'B': …} as before.
+                    post[key] = {**post.get(key, {}), **value} if isinstance(value, dict) else value
                 record['policylens_label'] = run.evaluation.get('pipeline')  # Which of 결과 A·B the participant saw was PolicyLens.
                 record['run'] = run.pk
-                state['round'] += 1
-                state['stage'] = 'thanks' if state['round'] == len(state['order']) else 'pre'
+                if state['stage'] == 'post_final':
+                    state['round'] += 1
+                    state['stage'] = 'thanks' if state['round'] == len(state['order']) else 'pre'
+                else:
+                    state['stage'] = 'post_b' if state['stage'] == 'post_a' else 'post_final'
             request.session['survey'] = state
             save(state)
             return redirect('survey')
@@ -162,7 +219,8 @@ def survey(request):
     if doc:
         doc = {**doc, 'title': gettext(doc['title']), 'source': gettext(doc['source'])}
     context = {'state': state, 'doc': doc, 'summary': [gettext(line) for line in SUMMARIES.get(doc['key'], [])] if doc else [], 'run': None, 'survey_run': run, 'survey_stages': SURVEY_STAGES, 'complete': complete, 'demo': True, 'survey': True, 'step_number': 1,
-               'questions': form_view(questions, request.POST if errors else None, errors), 'errors': errors}
+               'side': side, 'result': result, 'preparing': bool(side and not result and run.pk in AHEAD),
+               'questions': form_view(questions, request.POST if errors else None, errors, side or 'AB'), 'errors': errors}
     return render(request, 'survey.html', context, status=400 if errors else 200)
 
 
@@ -197,7 +255,7 @@ def export(request):
         return response
     head = ['participant', 'stage', 'language', 'created_at', 'updated_at', 'consented_at', 'phone_given'] + [q['id'] for q in PRE_COMMON]
     for number in (1, 2):
-        head += [f'p{number}_policy', f'p{number}_run', f'p{number}_policylens_label', f'p{number}_1-5']
+        head += [f'p{number}_policy', f'p{number}_run', f'p{number}_policylens_label', f'p{number}_1-5', f'p{number}_2-3_expected']
         for q in POST:
             if q['kind'] == 'likert':  # Each score twice: as shown (A·B) and by method, for the paired tests.
                 head += [f'p{number}_{q["id"]}_{side}' for side in ('A', 'B', 'policylens', 'llm')]
@@ -216,7 +274,8 @@ def export(request):
         for number, record in enumerate(data.get('rounds', []), 1):
             label = record.get('policylens_label')
             row.update({f'p{number}_policy': record.get('policy'), f'p{number}_run': record.get('run'), f'p{number}_policylens_label': label,
-                        f'p{number}_1-5': record.get('pre', {}).get('1-5')})
+                        f'p{number}_1-5': record.get('pre', {}).get('1-5'),
+                        f'p{number}_2-3_expected': f'{record["attention"]["answer"]}번' if 'attention' in record else '3번'})  # Before the draw it always asked for 3.
             for key, value in record.get('post', {}).items():
                 if isinstance(value, dict):
                     row.update({f'p{number}_{key}_{side}': score for side, score in value.items()})
@@ -231,7 +290,7 @@ def export(request):
 
 def start(request):
     # A new participant gets a random ID and a coin flip for which demo document comes first, so each order has a 50% chance.
-    order = [doc['key'] for doc in DEMO_DOCS]
+    order = [doc['key'] for doc in SURVEY_DOCS]
     if random.random() < 0.5:
         order.reverse()
     request.session['demo'] = True

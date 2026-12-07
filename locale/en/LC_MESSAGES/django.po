@@ -1441,8 +1441,9 @@ msgstr "This result helped me understand the conditions I need to check to see w
 msgid "이 결과는 정책이 내 상황에 미치는 영향을 이해하는 데 도움이 되었다."
 msgstr "This result helped me understand how the policy affects my situation."
 
-msgid "이 문항에서는 아래 보기 중 ‘3번’을 선택해 주세요."
-msgstr "For this question, please choose ‘Option 3’ below."
+#, python-format
+msgid "이 문항에서는 아래 보기 중 ‘%(n)s번’을 선택해 주세요."
+msgstr "For this question, please choose ‘Option %(n)s’ below."
 
 msgid "1번"
 msgstr "Option 1"
@@ -1762,29 +1763,77 @@ msgstr "To the post-survey"
 msgid "검토에 중요한 내 사정 적기 (선택)"
 msgstr "Add what matters about you for this review (optional)"
 
-msgid "AI는 역할마다 가상 인물을 세워 토론해요. 이 정책 검토에 중요한 내 사정이 있다면 적어 주세요. 적은 내용은 가상 인물 대신 내 사정으로 반영되고, 비교용 단일 프롬프트에도 똑같이 들어가요."
-msgstr "The AI gives each role an invented person for the debate. If something about you matters for reviewing this policy, write it here. It replaces the invented person's situation and goes into the single prompt used for comparison too."
+msgid "아래 질문에 답하면 가상 인물 대신 내 사정이 토론과 비교 결과에 반영돼요."
+msgstr "Answer the questions below and your own situation, instead of an invented person's, will shape the debate and the compared results."
 
 msgid "역할마다 사용자에게 물을 질문은 3개 이내로 쓰세요."
 msgstr "Write at most three questions for the user per role."
 
-msgid "검토에 중요한 사정은 이런 것이에요. 답에 따라 주의할 조항이 달라져요."
-msgstr "These are the things that matter for the review; your answers change which clauses you need to watch."
-
-msgid "자격에 걸리는 처지: 나이, 소득, 가구, 주거 형태, 학업이나 취업 상태"
-msgstr "Your standing for eligibility: age, income, household, housing, study or work status"
-
-msgid "받거나 내야 하는 돈: 지금 내는 월세나 등록금, 받고 있는 지원금"
-msgstr "Money you receive or pay: current rent or tuition, support you already get"
-
-msgid "기한과 일정: 신청이나 서류 제출 기한을 맞추기 어려운 사정"
-msgstr "Deadlines and timing: anything that makes an application or filing deadline hard to meet"
-
-msgid "이미 받는 다른 지원: 중복해서 받을 수 없게 막힐 수 있는 것"
-msgstr "Other support you already get: anything that could rule out receiving both"
-
-msgid "기관이나 사업자 역할이라면: 맡은 업무, 인력, 예산 사정"
-msgstr "For an agency or business role: your duties, staff and budget"
-
 msgid "이름, 연락처, 주민등록번호 같은 신원 정보는 적지 마세요. 역할을 고르면 그 역할에 맞는 질문이 나와요."
 msgstr "Do not write your name, contact details or ID numbers. Pick a role to see the questions for it."
+
+msgid "2026년 희망두배 청년통장 신규 참여자 모집 공고"
+msgstr "2026 Seoul Hope Double Youth Savings Account: Call for New Participants"
+
+msgid "서울특별시 공고 제2026-1601호 · 2026.5.26 · 8쪽"
+msgstr "Seoul Metropolitan Government Notice No. 2026-1601 · 26 May 2026 · 8 pages (in Korean)"
+
+msgid "서울에 사는 일하는 청년이 월 15만 원을 2년 또는 3년 저축하면, 서울시가 같은 금액을 더해 적립해 주는 사업이에요."
+msgstr "Working young people in Seoul who save 150,000 won a month for 2 or 3 years get the same amount added by the city."
+
+msgid "만 18~34세이고 최근 1년간 3개월 이상 일했으며, 본인 근로소득이 월 평균 255만 원 이하여야 해요."
+msgstr "You must be 18 to 34, have worked at least 3 months in the past year, and earn on average 2,550,000 won a month or less."
+
+msgid "부모(기혼이면 배우자)의 소득과 재산 기준이 있고, 자격을 갖춰도 재산·소득·근로기간 등을 점수로 매겨 10,000명을 뽑아요."
+msgstr "Your parents' (or, if married, your spouse's) income and assets are also limited, and even eligible applicants are scored on assets, income, work period and more, with 10,000 people chosen."
+
+msgid "약정 기간 동안 서울에 살면서 기간의 절반 이상 일해야 하고, 비슷한 자산형성 지원을 받은 적이 있으면 참여할 수 없어요."
+msgstr "During the savings period you must live in Seoul and work for at least half of it, and you cannot join if you have received similar savings support before."
+
+msgid "결과 A 평가"
+msgstr "Rating result A"
+
+msgid "결과 B 평가"
+msgstr "Rating result B"
+
+msgid "최종 선택"
+msgstr "Final choice"
+
+msgid "이 정책 문서로 PolicyLens를 끝까지 진행해 주세요. 끝나면 두 가지 결과를 하나씩 읽고 평가해요."
+msgstr "Go through PolicyLens to the end with this policy document. Afterwards you will read and rate two results, one at a time."
+
+msgid "두 결과를 모두 읽고 평가했어요. 이제 둘 중 어느 쪽이 더 도움이 되었는지 골라 주세요."
+msgstr "You have read and rated both results. Now choose which one helped you more."
+
+msgid "아래 결과를 읽은 후 얼마나 도움이 되었는지 응답해 주세요."
+msgstr "Read the result below, then rate how helpful it was."
+
+msgid "결과를 준비하고 있어요"
+msgstr "Getting the result ready"
+
+msgid "잠시만 기다려 주세요. 준비되면 이 화면이 저절로 바뀌어요."
+msgstr "Please wait a moment. This page will change by itself when it is ready."
+
+msgid "결과를 만들지 못했어요"
+msgstr "The result could not be made"
+
+msgid "다시 시도"
+msgstr "Try again"
+
+msgid "평가 제출하고 결과 B 보기"
+msgstr "Submit and see result B"
+
+msgid "평가 제출하고 최종 선택"
+msgstr "Submit and make the final choice"
+
+msgid "입장을 고를 때 <strong>검토에 중요한 내 사정 적기</strong>에 내 상황을 적으면 결과에 반영돼요. 적지 않아도 괜찮아요."
+msgstr "When choosing your role, you can describe your situation under <strong>Add what matters about you for this review</strong> and the results will reflect it. You may leave it blank."
+
+msgid "마지막 화면에서 <strong>사후 설문으로</strong> 버튼을 눌러 돌아옵니다."
+msgstr "On the last screen, press <strong>To the post-survey</strong> to come back."
+
+msgid "사회자가 토론에서 메모한 조항이에요. 토론한 메모는 그 발언을 근거로 삼은 주의 조항을 함께 보여줘요."
+msgstr "Clauses the moderator noted during the debate. A debated note also shows the clause to watch that drew on its statements."
+
+msgid "AI가 정리한 내용이고, 쪽 번호는 파일의 쪽 순서라 문서에 인쇄된 번호와 다를 수 있어요. 법률·세무 자문이 아니니 공식 기관에서 확인하세요."
+msgstr "This was put together by AI. Page numbers follow the file's page order and may differ from the numbers printed in the document. It is not legal or tax advice, so please confirm with the official agency."

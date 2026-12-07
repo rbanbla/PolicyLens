@@ -138,7 +138,7 @@
 </a>{% elif phase == 'review' %}<span class="subtle">{% trans '토론을 바탕으로 내 역할에 불리할 수 있는 조항을 정리합니다.' %}</span>
 <a class="primary" href="?page=proposal&start=1">{% trans '주의 조항 보기' %} <span>→</span>
 </a>{% else %}<span class="subtle">{% trans 'AI가 정리한 내용이고, 쪽 번호는 파일의 쪽 순서라 문서에 인쇄된 번호와 다를 수 있어요. 법률·세무 자문이 아니니 공식 기관에서 확인하세요.' %}</span>
-{% if survey %}<a class="primary" href="{% url 'compare' run.pk %}">{% trans '두 결과 비교하기' %} <span>→</span>{% elif demo %}<a class="primary" href="{% url 'demo' %}">{% trans '다른 문서로 확인해보기' %} <span>↗</span>{% else %}<a class="primary" href="{% url 'home' %}">{% trans '새 문서 살펴보기' %} <span>↗</span>{% endif %}
+{% if survey %}<a class="primary" href="{% url 'survey' %}">{% trans '사후 설문으로' %} <span>→</span>{% elif demo %}<a class="primary" href="{% url 'demo' %}">{% trans '다른 문서로 확인해보기' %} <span>↗</span>{% else %}<a class="primary" href="{% url 'home' %}">{% trans '새 문서 살펴보기' %} <span>↗</span>{% endif %}
 </a>{% endif %}</div>
 {% if phase == 'proposal' and complete and not survey %}<div class="page-action is-plain">
 <span class="subtle">{% trans '단일 프롬프트 답변과 비교해 평가할 수 있어요.' %}</span>

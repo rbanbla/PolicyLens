@@ -48,7 +48,8 @@ def analysis(data):
               'why_distinct': f'{name} 쪽은 같은 조항에서 다른 것을 얻고 잃어요.', 'citation': cites[index],
               'persona': {'age_group': '20대 후반' if name == '청년' else '30대 초반', 'sex': '여자', 'occupation': occupation, 'education': '4년제 대학교', 'marital_status': '미혼',
                           'profile': '더미 데이터: 화면 확인용으로 지어낸 인물이에요.', 'value': '더미 데이터: 일정을 미리 아는 것을 무겁게 봐요.'},
-              'questions': [f'더미 데이터: {name} 쪽의 지금 처지는 어떤가요?']}
+              'questions': [f'더미 데이터: {name} 쪽의 지금 처지는 어떤가요?', f'더미 데이터: {name} 쪽이 이미 받는 지원이 있나요?',
+                            f'더미 데이터: {name} 쪽이 맞추기 어려운 기한이 있나요?']}
              for index, (name, basis, occupation) in enumerate(ROLES)]
     return {'document_type': '정책 안내문', 'policy_field': '청년', 'purpose': '더미 데이터: 정책의 목적 요약이에요.',
             'applies_to': '청년과 관련 기관', 'summary': '더미 데이터예요. 실제 모델이 아니라 화면 확인용으로 만든 요약이에요.',

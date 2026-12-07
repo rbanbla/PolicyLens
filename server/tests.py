@@ -43,7 +43,7 @@ def role(name, basis='explicit'):
             'impact': '정책의 의미', 'why_distinct': '이해가 다름', 'citation': CITATION,
             'persona': {'age_group': '20대 후반', 'sex': '여자', 'occupation': '편의점 판매원', 'education': '고등학교', 'marital_status': '미혼',
                         'profile': f'{name} 쪽에서 일하며 혼자 사는 사람이다.', 'value': '매달 나가는 돈을 미리 아는 것'},
-            'questions': ['지금 월세로 살고 있나요?', '다른 주거 지원을 받고 있나요?']}
+            'questions': ['지금 월세로 살고 있나요?', '다른 주거 지원을 받고 있나요?', '언제까지 서류를 낼 수 있나요?']}
 
 
 ANALYSIS = {'document_type': '지원 공고', 'policy_field': '청년 주거', 'purpose': '월세 지원', 'applies_to': '청년',
@@ -2488,7 +2488,7 @@ class SurveyLanguageTests(TestCase):
         self.assertEqual(saved.data['language'], 'en')
         self.assertEqual(saved.data['common']['1-3'], ['기타: too long'])
         page = self.client.get('/survey/')
-        self.assertContains(page, 'Seoul Youth Monthly Rent Support') if saved.order[0] == 'rent' else self.assertContains(page, 'Graduate Research Stipend')
+        self.assertContains(page, 'Seoul Youth Monthly Rent Support') if saved.order[0] == 'rent' else self.assertContains(page, 'Hope Double Youth Savings Account')
         self.assertContains(page, 'Show summary')
         self.assertContains(page, '<a href="/survey/" class="brand">')  # The logo leads back to the survey, not the demo page.
 
@@ -2502,3 +2502,119 @@ class SurveyLanguageTests(TestCase):
             ko, en = demo_template(key, 'ko'), demo_template(key, 'en')
             self.assertEqual(en['pages'], ko['pages'])  # Quotes are checked against the same Korean pages.
             self.assertNotEqual(en['analysis']['summary'], ko['analysis']['summary'])
+
+
+class SurveyFlowTests(TestCase):
+    setUp = ReviewFlowTests.setUp
+    create_run = ReviewFlowTests.create_run
+    run_to_end = ReviewFlowTests.run_to_end
+    completed_run = ReviewFlowTests.completed_run
+
+    def test_a_survey_run_starts_from_the_saved_analysis_runs_ahead_and_rates_a_then_b_then_the_choice(self):
+        from . import views
+        from .models import SurveyResponse
+        self.client.post('/survey/', {'consent': 'yes'})
+        self.client.post('/survey/', {'1-1': '전혀 모른다', '1-2': '0회', '1-3': ['특별한 어려움이 없었다'], '1-4': '신청한 적이 없다'})
+        self.client.post('/survey/', {'1-5': '전혀 몰랐다'})
+        key = SurveyResponse.objects.get().order[0]
+        saved = {'pages': [TEXT], 'analysis': {**ANALYSIS, 'roles': [{**role, 'questions': ['지금 월세가 얼마예요?', '다른 지원을 받나요?', '언제 일을 시작했나요?']} for role in ANALYSIS['roles']]},
+                 'personas': [role['persona'] for role in ANALYSIS['roles']]}
+        folder = Path(tempfile.mkdtemp())
+        (folder / f'{key}.ko.json').write_text(json.dumps(saved, ensure_ascii=False), encoding='utf-8')
+        with patch('server.survey.SURVEY_FOLDER', folder), patch('server.integrations.transport.call') as model:
+            start = self.client.post('/survey/', {'action': 'start'})
+        model.assert_not_called()  # The fixed analysis and questions come from the file.
+        run = ReviewRun.objects.get()
+        self.assertRedirects(start, f'/reviews/{run.pk}/', fetch_redirect_response=False)
+        self.assertEqual((run.pages, run.demo), ([TEXT], ''))
+        self.assertContains(self.client.get(f'/reviews/{run.pk}/'), '지금 월세가 얼마예요?')
+        with patch('server.views.run_ahead') as ahead:
+            self.client.post(f'/reviews/{run.pk}/select/', {'role': '0', 'answer-0-0': '50만 원'})
+        ahead.assert_called_once_with(run.pk)  # Picking the role starts the rest on the server.
+        run.refresh_from_db()
+        self.assertEqual(run.personas[0]['user_answers'], [{'question': '지금 월세가 얼마예요?', 'answer': '50만 원'}])
+        views.AHEAD.add(run.pk)
+        try:
+            with patch('server.integrations.transport.call') as model:
+                busy = self.client.post(f'/reviews/{run.pk}/step/', {'cursor': '0'}, HTTP_ACCEPT='application/json')
+            self.assertEqual(busy.status_code, 409)  # The page only reads the status while the server runs it.
+            model.assert_not_called()
+        finally:
+            views.AHEAD.discard(run.pk)
+        with patch('server.views.close_old_connections'):
+            with patch('server.integrations.transport.call', side_effect=report_response):
+                views.drive(run.pk)  # The thread's body, run here: every step...
+            run.refresh_from_db()
+            self.assertTrue(run.steps and run.steps[-1]['stage'] == 'final')
+            count = len(run.steps[-1]['result']['items'])
+            with patch('server.integrations.transport.call', return_value=response({'items': [baseline_item(f'단일 {n}') for n in range(count)]})):
+                views.drive(run.pk)  # ...and, once complete, the comparison answer.
+        run.refresh_from_db()
+        self.assertEqual(len(run.baseline_items), count)
+        page = self.client.get('/survey/')
+        self.assertContains(page, 'compare-grid is-one')
+        self.assertContains(page, 'name="2-1-A"')
+        self.assertNotContains(page, 'name="2-1-B"')
+        attention = self.client.session['survey']['rounds'][0]['attention']
+        self.assertContains(page, f'아래 보기 중 ‘{attention["answer"]}번’을 선택해 주세요')
+        names = re.findall(r'name="(2-[1-5])(?:-A)?"', page.content.decode())
+        self.assertEqual(list(dict.fromkeys(names)).index('2-3'), attention['position'])  # Asked at the drawn place among the ratings.
+        self.assertNotContains(page, '<legend>2-3.')  # Numbered by place on the page, so the check does not stand out.
+        self.assertEqual(self.client.session['survey']['rounds'][0]['attention'], attention)
+        self.client.get('/survey/')
+        self.assertEqual(self.client.session['survey']['rounds'][0]['attention'], attention)  # Drawn once.
+        self.client.post('/survey/', {'2-1-A': '4', '2-2-A': '4', '2-3': '3번', '2-4-A': '4', '2-5-A': '5'})
+        page = self.client.get('/survey/')
+        self.assertContains(page, 'name="2-1-B"')
+        self.assertNotContains(page, 'name="2-3"')
+        self.client.post('/survey/', {'2-1-B': '2', '2-2-B': '2', '2-4-B': '3', '2-5-B': '1'})
+        self.assertContains(self.client.get('/survey/'), 'name="2-6"')
+        self.client.post('/survey/', {'2-6': '결과 A', '2-7': '설명이 읽기 편했다', '2-8': ''})
+        data = SurveyResponse.objects.get().data
+        post = data['rounds'][0]['post']
+        self.assertEqual((post['2-1'], post['2-5'], post['2-3'], post['2-6']), ({'A': 4, 'B': 2}, {'A': 5, 'B': 1}, '3번', '결과 A'))
+        self.assertEqual((data['round'], data['stage'], data['rounds'][0]['run']), (1, 'pre', run.pk))
+        self.assertEqual(data['rounds'][0]['attention'], attention)
+
+    def test_the_rating_page_waits_for_a_comparison_answer_still_being_made(self):
+        from . import views
+        from .models import SurveyResponse
+        self.client.post('/survey/', {'consent': 'yes'})
+        state = self.client.session['survey']
+        key = state['order'][0]
+        with patch('server.views.run_ahead'):  # The browser takes this run to the end instead.
+            review = self.completed_run()
+        session = self.client.session
+        session['survey'] = {**state, 'stage': 'post_a'}
+        session['demo_runs'] = {key: review.pk}
+        session.save()
+        with patch('server.survey.run_ahead', side_effect=views.AHEAD.add) as ahead:
+            page = self.client.get('/survey/')
+        views.AHEAD.discard(review.pk)
+        ahead.assert_called_once_with(review.pk)
+        self.assertContains(page, '결과를 준비하고 있어요')
+        self.assertContains(page, 'http-equiv="refresh"')
+        self.assertNotContains(page, 'name="2-1-A"')
+
+
+
+class RoleQuestionTests(SimpleTestCase):
+    def test_each_role_asks_at_most_three_questions_and_may_ask_none(self):
+        from .agents.validation import validate_roles
+        for count in (0, 3):
+            validate_roles([TEXT], {**ANALYSIS, 'roles': [{**ANALYSIS['roles'][0], 'questions': ['질문'] * count}, *ANALYSIS['roles'][1:]]})
+        with self.assertRaisesRegex(ValueError, '3개 이내'):
+            validate_roles([TEXT], {**ANALYSIS, 'roles': [{**ANALYSIS['roles'][0], 'questions': ['질문'] * 4}, *ANALYSIS['roles'][1:]]})
+
+
+class RoleQuestionBoxTests(TestCase):
+    setUp = ReviewFlowTests.setUp
+    create_run = ReviewFlowTests.create_run
+
+    def test_the_box_is_marked_only_for_roles_with_questions(self):
+        roles = [ANALYSIS['roles'][0], {**ANALYSIS['roles'][1], 'questions': []}, ANALYSIS['roles'][2]]
+        page = self.client.get(f'/reviews/{self.create_run({**ANALYSIS, "roles": roles}).pk}/')
+        self.assertContains(page, 'class="text-input me-input me-has-0 me-has-2"')  # CSS shows it only when role 0 or 2 is picked.
+        self.assertNotContains(page, 'me-role-1')
+        none = [{**role, 'questions': []} for role in ANALYSIS['roles']]
+        self.assertContains(self.client.get(f'/reviews/{self.create_run({**ANALYSIS, "roles": none}).pk}/'), 'class="text-input me-input"')

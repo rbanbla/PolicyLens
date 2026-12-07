@@ -158,10 +158,12 @@
           state = await request(form.action, {method: 'POST', body: new FormData(form)}, true);
           waits = 0;
         } catch (problem) {
-          // 409: the step was already taken (drafted ahead on the previous page, or another tab); 503: SQLite is still saving it.
+          // 409: the step was already taken (drafted ahead on the previous page, another tab, or the server running a survey run); 503: SQLite is still saving it.
           if (![409, 503].includes(problem.status) || ++waits > 60) throw problem;
           await delay(2000);
+          const before = state.cursor;
           state = await request(form.dataset.statusUrl);
+          if (state.cursor !== before) waits = 0;  // Still moving: only a stall counts toward giving up.
         }
       }
       label.textContent = text.done;

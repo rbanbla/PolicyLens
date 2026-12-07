@@ -1,11 +1,13 @@
 import json
+import logging
+import threading
 import time
 from functools import lru_cache, partial
 from pathlib import Path
 from django.conf import settings
 from django.core.cache import cache
 from django.core.files import File
-from django.db import transaction, OperationalError
+from django.db import close_old_connections, transaction, OperationalError
 from django.http import JsonResponse
 from django.template.loader import render_to_string
 from django.urls import reverse
@@ -52,6 +54,45 @@ def attempt(run, action):
     except MODEL_ERRORS as exc:
         run.error = str(exc)
         run.save(update_fields=['error', 'calls'])
+
+
+# Survey runs a server thread takes to the end, steps and then the comparison answer, so the participant reads while it runs.
+# The server is one process (waitress threads), so this set is the whole picture; a run whose thread stopped goes on from the browser.
+AHEAD = set()
+AHEAD_LOCK = threading.Lock()
+AHEAD_TRIES = 3  # Failed calls in a row before the thread leaves the run to the browser's retry.
+
+
+def run_ahead(pk):
+    with AHEAD_LOCK:
+        if pk in AHEAD:
+            return
+        AHEAD.add(pk)
+    threading.Thread(target=drive, args=(pk,), daemon=True).start()
+
+
+def drive(pk):
+    failures = 0
+    try:
+        while failures < AHEAD_TRIES:
+            run = ReviewRun.objects.get(pk=pk)
+            translation.activate(run.language)
+            done = is_complete(run)
+            if done and run.baseline:
+                break
+            with transaction.atomic():
+                # The same claims the step and comparison views make, so a browser request never runs the same call twice.
+                claim = ReviewRun.objects.filter(pk=pk, baseline='') if done else ReviewRun.objects.filter(pk=pk, steps=run.steps)
+                if claim.update(error=''):
+                    attempt(run, baseline if done else advance)
+            failures = failures + 1 if run.error else 0
+    except Exception:
+        logging.getLogger(__name__).exception('survey run %s stopped ahead', pk)
+    finally:
+        with AHEAD_LOCK:
+            AHEAD.discard(pk)
+        translation.deactivate()
+        close_old_connections()
 
 
 def latest_policies():
@@ -202,6 +243,8 @@ def select(request, pk):
         personas = [*personas]
         personas[index] = {**personas[index], 'user_answers': answers}
     ReviewRun.objects.filter(pk=run.pk, selected_role=None).update(selected_role=index, personas=personas)
+    if in_survey(request):
+        run_ahead(run.pk)
     return redirect(reverse('review', args=[pk]) + '?start=1')
 
 def step_response(request, run, status=200, message=''):
@@ -235,6 +278,8 @@ def step(request, pk):
         return step_response(request, run, 400, _('먼저 자신의 입장을 선택하세요.'))
     if is_complete(run):
         return step_response(request, run)
+    if run.pk in AHEAD:  # The server is already running it; the page waits and reads the status.
+        return step_response(request, run, 409, _(CONFLICT))
     if request.POST.get('cursor') != str(len(run.steps)):
         return step_response(request, run, 409, _(CONFLICT))
     try:
@@ -295,14 +340,19 @@ def retry_analysis(request, pk):
     return redirect('review', pk=pk)
 
 
+def compare_results(run):
+    # Result A and result B, one of them PolicyLens by the run's coin flip; empty until the comparison answer exists.
+    if not run.baseline:
+        return []
+    label = run.evaluation['pipeline']
+    return sorted([{'label': label, 'source': 'PolicyLens', 'items': compare_items(run.steps[-1]['result']['items'])},
+                   {'label': 'B' if label == 'A' else 'A', 'source': _('단일 프롬프트'), 'items': compare_items(run.baseline_items),
+                    'text': '' if run.baseline_items else baseline_text(run)}],
+                  key=lambda result: result['label'])
+
+
 def compare_page(request, run, error='', status=200):
-    results = []
-    if run.baseline:
-        label = run.evaluation['pipeline']
-        results = sorted([{'label': label, 'source': 'PolicyLens', 'items': compare_items(run.steps[-1]['result']['items'])},
-                          {'label': 'B' if label == 'A' else 'A', 'source': _('단일 프롬프트'), 'items': compare_items(run.baseline_items),
-                           'text': '' if run.baseline_items else baseline_text(run)}],
-                         key=lambda result: result['label'])
+    results = compare_results(run)
     return render(request, 'compare.html', {'run': run, 'results': results, 'form_error': error, 'count': len(run.steps[-1]['result']['items']),
                   'rows': max([len(result['items']) for result in results] + [0]) + 1,
                   'rated': 'preferred' in run.evaluation, 'step_number': 6, 'demo': request.session.get('demo', False), 'survey': in_survey(request),
@@ -322,7 +372,7 @@ def compare(request, pk):
 def compare_run(request, pk):
     with transaction.atomic():
         run = owned(request, pk)
-        if is_complete(run) and ReviewRun.objects.filter(pk=run.pk, baseline='').update(error=''):
+        if run.pk not in AHEAD and is_complete(run) and ReviewRun.objects.filter(pk=run.pk, baseline='').update(error=''):
             saved = saved_role(run)
             attempt(run, partial(replay_baseline, saved=saved) if saved and saved.get('baseline') else baseline)
     return redirect('compare', pk=pk)

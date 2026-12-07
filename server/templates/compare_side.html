@@ -1,0 +1,29 @@
+{% load i18n %}{# One result of the comparison: the compare page shows A and B side by side, the survey one at a time. #}
+<div class="compare-side{% if run.evaluation.preferred == result.label %} is-preferred{% endif %}" role="group" aria-label="{% blocktranslate with label=result.label %}결과 {{ label }}{% endblocktranslate %}">
+<header class="compare-head">
+<span class="compare-badge" aria-hidden="true">{{ result.label }}</span>
+<h2>{% blocktranslate with label=result.label %}결과 {{ label }}{% endblocktranslate %}</h2>
+{% if rated %}<span class="tag">{{ result.source }}</span>{% endif %}
+{% if result.items %}<span class="compare-count">{% blocktranslate count counter=result.items|length %}조항 {{ counter }}개{% plural %}조항 {{ counter }}개{% endblocktranslate %}</span>{% endif %}
+</header>
+{% for item in result.items %}<article class="compare-card">
+<div class="compare-title"><span class="card-number">{{ forloop.counter|stringformat:'02d' }}</span><h3>{{ item.issue }}</h3></div>
+{% if item.reason %}<p class="compare-reason">{{ item.reason }}</p>{% endif %}
+{% if item.quote %}<div class="clause-quote">
+<p class="quote-head"><span>{% trans '해당 조항' %}</span>{% if item.page %}<small>{% blocktranslate with page=item.page %}{{ page }}쪽{% endblocktranslate %}</small>{% endif %}</p>
+<blockquote>{{ item.quote }}</blockquote>
+</div>{% endif %}
+{% if item.phrase %}<p class="compare-phrase"><span>{% trans '갈리는 표현' %}</span> <strong>“{{ item.phrase }}”</strong></p>{% endif %}
+<dl class="compare-fields">
+{% if item.my_reading %}<div class="is-mine"><dt>{% trans '내 해석' %}</dt><dd>{{ item.my_reading }}</dd></div>{% endif %}
+{% if item.other_reading %}<div><dt>{% blocktranslate with name=item.other_role|default:_('상대') %}{{ name }}의 해석{% endblocktranslate %}</dt><dd>{{ item.other_reading }}</dd></div>{% endif %}
+{% if item.impact %}<div class="is-impact"><dt>{% trans '내게 미치는 영향' %}</dt><dd>{{ item.impact }}</dd></div>{% endif %}
+{% if item.check %}<div><dt>{% trans '내가 확인할 것' %}</dt><dd>{{ item.check }}</dd></div>{% endif %}
+{% if item.question %}<div class="is-ask"><dt>{% trans '담당 기관에 물어볼 질문' %}</dt><dd>{{ item.question }}</dd></div>{% endif %}
+</dl>
+{% if item.uncertainty %}<details class="source">
+<summary>{% trans '불확실한 부분' %}</summary>
+<p>{{ item.uncertainty }}</p>
+</details>{% endif %}
+</article>{% empty %}<p class="compare-text" tabindex="0">{{ result.text }}</p>{% endfor %}
+</div>
