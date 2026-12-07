@@ -2668,3 +2668,34 @@ class RoleQuestionBoxTests(TestCase):
         self.assertNotContains(page, 'me-role-1')
         none = [{**role, 'questions': []} for role in ANALYSIS['roles']]
         self.assertContains(self.client.get(f'/reviews/{self.create_run({**ANALYSIS, "roles": none}).pk}/'), 'class="text-input me-input"')
+
+
+class SurveyResultsTests(TestCase):
+    def response(self, participant, label, scores, choice, attention='3번', created=None):
+        from .models import SurveyResponse
+        post = {q: {label: mine, 'B' if label == 'A' else 'A': other} for q, (mine, other) in scores.items()}
+        record = {'policy': 'rent', 'run': 7, 'policylens_label': label, 'attention': {'answer': 3, 'position': 0},
+                  'post': {**post, '2-3': attention, '2-6': choice, '2-7': '설명이 읽기 편했다', '2-8': '서류가 궁금해요'}}
+        saved = SurveyResponse.objects.create(participant=participant, order=['rent', 'savings'], stage='thanks',
+                                              data={'order': ['rent', 'savings'], 'rounds': [record], 'ui': {'3-1': '그렇다', '3-2': '매우 그렇다', '3-3': '보통이다'}})
+        if created:
+            SurveyResponse.objects.filter(pk=saved.pk).update(created_at=created)
+
+    def test_the_results_page_pairs_scores_by_method_after_the_cutoff(self):
+        from datetime import datetime, timezone as tz
+        self.response('P-1', 'A', {'2-1': (5, 3)}, '결과 A')
+        self.response('P-2', 'B', {'2-1': (4, 4)}, '결과 A')  # PolicyLens was B, so A is the single prompt.
+        self.response('P-3', 'A', {'2-1': (1, 5)}, '결과 B', attention='1번')  # Failed the attention check.
+        self.response('P-OLD', 'A', {'2-1': (1, 5)}, '결과 B', created=datetime(2026, 12, 7, 7, 0, tzinfo=tz.utc))  # 16:00 KST, before the cutoff.
+        self.assertEqual(self.client.get('/survey/results/').status_code, 404)
+        with patch.dict(os.environ, {'SURVEY_EXPORT_TOKEN': 'secret'}):
+            self.assertEqual(self.client.get('/survey/results/', {'token': 'wrong'}).status_code, 404)
+            page = self.client.get('/survey/results/', {'token': 'secret'})
+            ratings = page.context['ratings'][0]['groups'][0]
+            self.assertEqual((ratings['n'], ratings['policylens'], ratings['llm'], ratings['diff'], ratings['wins'], ratings['ties']), (2, 4.5, 3.5, 1.0, 1, 1))
+            self.assertEqual(dict(page.context['choices'][0]['counts']), {'PolicyLens': 1, '단순 프롬프트': 1})
+            self.assertEqual((page.context['total'], page.context['failed']), (3, 1))
+            self.assertEqual(page.context['ui'][0]['mean'], 4.0)
+            self.assertNotContains(page, 'P-OLD')
+            everything = self.client.get('/survey/results/', {'token': 'secret', 'all': '1', 'attention': '0'})
+            self.assertEqual((everything.context['total'], everything.context['ratings'][0]['groups'][0]['n']), (4, 4))

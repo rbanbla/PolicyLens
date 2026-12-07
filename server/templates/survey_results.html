@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+{% block hero %}<section class="hero"><div class="hero-text">
+<span class="kicker">연구자용 · 공개하지 마세요</span>
+<h1>설문 결과</h1>
+<p class="lead">{% if since %}{{ since }}(한국 시간) 이후 시작한 응답 {{ total }}건{% else %}전체 응답 {{ total }}건{% endif %} · 끝까지 평가한 정책 {{ rated }}건 · 주의 문항 실패 {{ failed }}건{% if keep_failed %}(포함){% else %}(제외){% endif %}</p>
+<p class="lead">{% if since %}<a class="text-link" href="?token={{ token }}&all=1">전체 기간 보기</a>{% else %}<a class="text-link" href="?token={{ token }}">기준 시각 이후만 보기</a>{% endif %}
+· {% if keep_failed %}<a class="text-link" href="?token={{ token }}{% if not since %}&all=1{% endif %}">주의 문항 실패 제외</a>{% else %}<a class="text-link" href="?token={{ token }}{% if not since %}&all=1{% endif %}&attention=0">주의 문항 실패 포함</a>{% endif %}
+· <a class="text-link" href="/survey/export/?token={{ token }}">응답 CSV</a></p>
+</div></section>{% endblock %}
+{% block content %}
+<section class="panel results">
+<h2>A/B 평가 (PolicyLens − 단순 프롬프트, 1~5점)</h2>
+<p>같은 참가자가 같은 정책에서 두 결과에 준 점수를 짝지어 비교해요. 이김·같음·짐은 PolicyLens 점수가 높은·같은·낮은 응답 수예요.</p>
+<table><thead><tr><th>문항</th><th>정책</th><th>n</th><th>PolicyLens</th><th>단순 프롬프트</th><th>차이</th><th>이김 / 같음 / 짐</th></tr></thead><tbody>
+{% for q in ratings %}{% for g in q.groups %}<tr>{% if forloop.first %}<td rowspan="{{ q.groups|length }}"><b>{{ q.id }}</b> {{ q.text }}</td>{% endif %}
+<td>{{ g.name }}</td><td>{{ g.n }}</td><td>{{ g.policylens|default:"-" }}</td><td>{{ g.llm|default:"-" }}</td><td><b>{{ g.diff|default:"-" }}</b></td><td>{{ g.wins }} / {{ g.ties }} / {{ g.losses }}</td></tr>{% endfor %}{% endfor %}
+</tbody></table>
+</section>
+<section class="panel results">
+<h2>2-6 어느 결과가 더 도움이 되었나</h2>
+<table><thead><tr><th>정책</th><th>응답</th></tr></thead><tbody>
+{% for c in choices %}<tr><td>{{ c.name }}</td><td>{% for value, n in c.counts %}{{ value }} {{ n }}{% if not forloop.last %} · {% endif %}{% endfor %}</td></tr>{% empty %}<tr><td colspan="2">아직 없어요</td></tr>{% endfor %}
+</tbody></table>
+<h3>2-7 이유</h3>
+<ul>{% for value, n in reasons %}<li>{{ value }} — {{ n }}</li>{% empty %}<li>아직 없어요</li>{% endfor %}</ul>
+<h3>2-8 더 알고 싶었던 내용</h3>
+<ul>{% for c in comments %}<li>[{{ c.policy }} · {{ c.pick }}] {{ c.text }}</li>{% empty %}<li>아직 없어요</li>{% endfor %}</ul>
+</section>
+<section class="panel results">
+<h2>서비스 평가 (n={{ ui_n }})</h2>
+<table><thead><tr><th>문항</th><th>평균(1~5)</th><th>응답 분포</th></tr></thead><tbody>
+{% for q in ui %}<tr><td><b>{{ q.id }}</b> {{ q.text }}</td><td>{{ q.mean|default:"-" }}</td><td>{% for option, n in q.counts %}{{ option }} {{ n }}{% if not forloop.last %} · {% endif %}{% endfor %}</td></tr>{% endfor %}
+</tbody></table>
+<h3>3-4 불편했던 점이나 바라는 점</h3>
+<ul>{% for text in ui_comments %}<li>{{ text }}</li>{% empty %}<li>아직 없어요</li>{% endfor %}</ul>
+</section>
+<section class="panel results">
+<h2>참가자 ({{ total }}명)</h2>
+<p>단계별: {% for stage, n in stages %}{{ stage }} {{ n }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+<table><thead><tr><th>참가자</th><th>단계</th><th>시작</th><th>정책 순서</th><th>실행 번호</th></tr></thead><tbody>
+{% for row in rows %}<tr><td>{{ row.participant }}</td><td>{{ row.stage }}</td><td>{{ row.created_at }}</td><td>{{ row.order }}</td><td>{{ row.runs|join:", " }}</td></tr>{% endfor %}
+</tbody></table>
+</section>
+<style>.results table{width:100%;border-collapse:collapse;margin:.6rem 0 1rem;font-size:.92rem}.results th,.results td{border-bottom:1px solid #e3e6ea;padding:.45rem .5rem;text-align:left;vertical-align:top}.results th{white-space:nowrap}.results h3{margin-top:1rem}</style>
+{% endblock %}

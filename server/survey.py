@@ -1,4 +1,5 @@
 import csv
+import datetime
 import json
 import random
 import re
@@ -8,6 +9,7 @@ from django.core.files import File
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from django.utils.translation import gettext, gettext_noop as _  # _ only marks the Korean texts for makemessages.
 from .models import ReviewRun, SurveyResponse
 from .agents.progress import is_complete
@@ -301,6 +303,82 @@ def export(request):
                     row[f'p{number}_{key}'] = value
         writer.writerow([row.get(column, '') for column in head])
     return response
+
+
+RESULTS_SINCE = '2026-12-07T16:26:00+09:00'  # The last prompt change of the study went out just before; earlier responses ran older rules.
+LIKERT = [q for q in POST if q['kind'] == 'likert']
+CHOICE_NAMES = {'결과 A': 'A', '결과 B': 'B'}
+SHORT_NAMES = {'rent': '청년월세', 'savings': '희망두배'}  # The survey documents by short name, so the results table stays readable.
+KST = datetime.timezone(datetime.timedelta(hours=9))  # The study runs in Korea; the server's default zone is not.
+
+
+def mean(values):
+    return round(sum(values) / len(values), 2) if values else None
+
+
+def compare(pairs):
+    # pairs: (PolicyLens, single prompt) scores of one statement.
+    return {'n': len(pairs), 'policylens': mean([a for a, _ in pairs]), 'llm': mean([b for _, b in pairs]), 'diff': mean([a - b for a, b in pairs]),
+            'wins': sum(a > b for a, b in pairs), 'ties': sum(a == b for a, b in pairs), 'losses': sum(a < b for a, b in pairs)}
+
+
+def counts(values):
+    return sorted(((value, values.count(value)) for value in set(values)), key=lambda item: -item[1])
+
+
+def results(request):
+    # The researchers' summary of the responses, behind the same token as the CSV; by default only responses started after RESULTS_SINCE.
+    token = setting('SURVEY_EXPORT_TOKEN')
+    if not token or not secrets.compare_digest(request.GET.get('token', ''), token):
+        raise Http404
+    since = parse_datetime(request.GET.get('since') or RESULTS_SINCE)
+    responses = SurveyResponse.objects.order_by('created_at')
+    if since and request.GET.get('all') != '1':
+        responses = responses.filter(created_at__gte=since)
+    keep_failed = request.GET.get('attention') == '0'
+    pairs = {(q['id'], key): [] for q in LIKERT for key in ('all', *[doc['key'] for doc in SURVEY_DOCS])}
+    choices, reasons, comments, failed, rated = {}, [], [], 0, 0
+    rows = []
+    for saved in responses:
+        data = saved.data
+        rows.append({'participant': saved.participant, 'stage': saved.stage, 'created_at': timezone.localtime(saved.created_at, KST).strftime('%m-%d %H:%M'),
+                     'order': ' → '.join(data.get('order', [])), 'runs': [record.get('run') for record in data.get('rounds', []) if record.get('run')]})
+        for record in data.get('rounds', []):
+            post, label = record.get('post', {}), record.get('policylens_label')
+            if label not in ('A', 'B') or '2-6' not in post:
+                continue  # Not rated to the end, or the side is unknown.
+            rated += 1
+            expected = f'{record["attention"]["answer"]}번' if 'attention' in record else '3번'
+            if post.get('2-3') != expected:
+                failed += 1
+                if not keep_failed:
+                    continue
+            other = 'B' if label == 'A' else 'A'
+            for q in LIKERT:
+                score = post.get(q['id'], {})
+                if label in score and other in score:
+                    for key in ('all', record['policy']):
+                        pairs[(q['id'], key)].append((score[label], score[other]))
+            side = CHOICE_NAMES.get(post['2-6'])
+            pick = 'PolicyLens' if side == label else '단순 프롬프트' if side else post['2-6']
+            choices.setdefault(record['policy'], []).append(pick)
+            choices.setdefault('all', []).append(pick)
+            reasons.append(post.get('2-7', ''))
+            if post.get('2-8'):
+                comments.append({'policy': SHORT_NAMES.get(record['policy'], record['policy']), 'pick': pick, 'text': post['2-8']})
+    ui = [data.get('ui', {}) for data in responses.values_list('data', flat=True) if data.get('ui')]
+    context = {
+        'since': timezone.localtime(since, KST).strftime('%Y-%m-%d %H:%M') if since and request.GET.get('all') != '1' else None, 'keep_failed': keep_failed, 'token': request.GET['token'],
+        'total': len(rows), 'stages': counts([row['stage'] for row in rows]), 'rated': rated, 'failed': failed,
+        'ratings': [{'id': q['id'], 'text': q['text'], 'groups': [{'name': SHORT_NAMES.get(key, '전체'), **compare(pairs[(q['id'], key)])}
+                                                                    for key in ('all', *SHORT_NAMES)]} for q in LIKERT],
+        'choices': [{'name': SHORT_NAMES.get(key, '전체'), 'counts': counts(values)} for key, values in sorted(choices.items(), key=lambda item: item[0] != 'all')],
+        'reasons': counts([reason for reason in reasons if reason]), 'comments': comments,
+        'ui': [{'id': q['id'], 'text': q['text'], 'mean': mean([AGREE.index(answer[q['id']]) + 1 for answer in ui if answer.get(q['id']) in AGREE]),
+                'counts': [(option, sum(answer.get(q['id']) == option for answer in ui)) for option in AGREE]} for q in UI if q['kind'] == 'one'],
+        'ui_comments': [answer['3-4'] for answer in ui if answer.get('3-4')], 'ui_n': len(ui), 'rows': rows,
+    }
+    return render(request, 'survey_results.html', context)
 
 
 def start(request):
