@@ -39,7 +39,8 @@ SUMMARIES = {
              _('소득·재산·임차 조건을 충족한 신청자 가운데 전산 추첨으로 모두 15,000명을 선정해요.'),
              _('온라인으로 서류를 내야 하고, 주택을 가지고 있거나 과거에 비슷한 지원을 받았다면 신청이 제한될 수 있어요.')],
 }
-SURVEY_STAGES = ('common', 'pre', 'experience', 'post_a', 'post_b', 'post_final')  # The pages between consent and the closing page, which show progress and a restart.
+SURVEY_STAGES = ('common', 'pre', 'experience', 'post_a', 'post_b', 'post_final', 'ui')  # The pages between consent and the closing page, which show progress and a restart.
+ROUND_STAGES = SURVEY_STAGES[1:-1]  # The pages about one policy; 'ui' comes once, after both.
 AGREE = [_('전혀 그렇지 않다'), _('그렇지 않다'), _('보통이다'), _('그렇다'), _('매우 그렇다')]
 NONE_OPTIONS = [_('특별한 어려움이 없었다'), _('알아보거나 신청을 검토한 적이 없다')]
 PRE_COMMON = [
@@ -77,6 +78,14 @@ ATTENTION = next(q for q in POST if q['id'] == '2-3')  # Shown among the first r
 POST_B = [q for q in POST if q['kind'] == 'likert']
 POST_FINAL = [q for q in POST if q['id'] in ('2-6', '2-7', '2-8')]
 RATED_SIDE = {'post_a': 'A', 'post_b': 'B'}
+# After both policies, a few questions on PolicyLens itself: the two UMUX-Lite statements, the debate screen, and what got in the way.
+# Only PolicyLens has a screen of its own, so these describe the service and are never set against the A/B ratings.
+UI = [
+    {'id': '3-1', 'kind': 'one', 'text': _('PolicyLens는 내가 정책을 살펴보는 데 필요한 것을 해 주었다.'), 'options': AGREE},
+    {'id': '3-2', 'kind': 'one', 'text': _('PolicyLens는 사용하기 쉬웠다.'), 'options': AGREE},
+    {'id': '3-3', 'kind': 'one', 'text': _('여러 역할이 서로 다른 입장에서 토론하는 화면은 정책 내용을 이해하는 데 도움이 되었다.'), 'options': AGREE},
+    {'id': '3-4', 'kind': 'text', 'text': _('PolicyLens를 쓰면서 불편했던 점이나 바라는 점이 있다면 자유롭게 적어 주세요.'), 'hint': _('선택 응답입니다. 1~2문장으로 작성해 주세요.')},
+]
 
 
 def collect(post, questions, sides='AB'):
@@ -178,7 +187,7 @@ def survey(request):
             return redirect('survey')
         request.session['survey'] = state
         return render(request, 'survey.html', {'state': state, 'form_error': error, 'phone': request.POST.get('phone', ''), 'survey_stages': SURVEY_STAGES, 'demo': True, 'survey': True, 'step_number': 1}, status=400)
-    doc = next(doc for doc in SURVEY_DOCS if doc['key'] == state['order'][state['round']]) if state['stage'] in SURVEY_STAGES[1:] else None
+    doc = next(doc for doc in SURVEY_DOCS if doc['key'] == state['order'][state['round']]) if state['stage'] in ROUND_STAGES else None
     run = demo_run(request, doc['key']) if doc else None
     if request.method == 'POST' and state['stage'] == 'experience' and request.POST.get('action') == 'start' and not run:
         return redirect('review', pk=start_run(request, doc).pk)
@@ -191,15 +200,18 @@ def survey(request):
         run_ahead(run.pk)  # The comparison answer is normally ready by now; if not, the server makes it while the page waits.
     result = next((result for result in compare_results(run) if result['label'] == side), None) if side else None
     questions = {'common': PRE_COMMON, 'pre': [PRE_POLICY], 'post_a': first_ratings(state['rounds'][state['round']]) if doc else [], 'post_b': POST_B,
-                 'post_final': POST_FINAL}.get(state['stage'], [])
+                 'post_final': POST_FINAL, 'ui': UI}.get(state['stage'], [])
     errors = []
     if request.method == 'POST' and questions and (result or not side):
         answers, errors = collect(request.POST, questions, side or 'AB')
         if not errors:
-            record = state['rounds'][state['round']]
+            record = state['rounds'][state['round']] if state['stage'] in ROUND_STAGES else None
             if state['stage'] == 'common':  # Asked once, before the first policy is shown.
                 state['common'] = answers
                 state['stage'] = 'pre'
+            elif state['stage'] == 'ui':  # Asked once, after both policies.
+                state['ui'] = answers
+                state['stage'] = 'thanks'
             elif state['stage'] == 'pre':
                 record['pre'] = answers
                 state['stage'] = 'experience'
@@ -211,7 +223,7 @@ def survey(request):
                 record['run'] = run.pk
                 if state['stage'] == 'post_final':
                     state['round'] += 1
-                    state['stage'] = 'thanks' if state['round'] == len(state['order']) else 'pre'
+                    state['stage'] = 'ui' if state['round'] == len(state['order']) else 'pre'
                 else:
                     state['stage'] = 'post_b' if state['stage'] == 'post_a' else 'post_final'
             request.session['survey'] = state
@@ -263,6 +275,7 @@ def export(request):
                 head += [f'p{number}_{q["id"]}_{side}' for side in ('A', 'B', 'policylens', 'llm')]
             else:
                 head.append(f'p{number}_{q["id"]}')
+    head += [q['id'] for q in UI]
     response = HttpResponse(content_type='text/csv; charset=utf-8')
     response['Content-Disposition'] = 'attachment; filename="survey_responses.csv"'
     response.write('﻿')  # Excel reads the Korean text as UTF-8 only with this mark.
@@ -272,7 +285,7 @@ def export(request):
         data = saved.data
         row = {'participant': saved.participant, 'stage': saved.stage, 'created_at': saved.created_at.isoformat(), 'updated_at': saved.updated_at.isoformat(),
                'language': data.get('language', 'ko'), 'consented_at': data.get('consented_at', ''), 'phone_given': data.get('phone_given', ''),
-               **{key: '; '.join(value) if isinstance(value, list) else value for key, value in data.get('common', {}).items()}}
+               **{key: '; '.join(value) if isinstance(value, list) else value for key, value in data.get('common', {}).items()}, **data.get('ui', {})}
         for number, record in enumerate(data.get('rounds', []), 1):
             label = record.get('policylens_label')
             row.update({f'p{number}_policy': record.get('policy'), f'p{number}_run': record.get('run'), f'p{number}_policylens_label': label,

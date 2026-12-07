@@ -1,7 +1,9 @@
+import csv
 import datetime
 import gzip
 import json
 import numpy
+import os
 import re
 import tempfile
 import xml.etree.ElementTree as ET
@@ -2592,6 +2594,24 @@ class SurveyFlowTests(TestCase):
         self.assertEqual((post['2-1'], post['2-5'], post['2-3'], post['2-6']), ({'A': 4, 'B': 2}, {'A': 5, 'B': 1}, '3번', '결과 A'))
         self.assertEqual((data['round'], data['stage'], data['rounds'][0]['run']), (1, 'pre', run.pk))
         self.assertEqual(data['rounds'][0]['attention'], attention)
+
+    def test_after_both_policies_the_service_questions_come_before_the_prize_page(self):
+        from .models import SurveyResponse
+        self.client.post('/survey/', {'consent': 'yes'})
+        session = self.client.session
+        session['survey'] = {**session['survey'], 'stage': 'ui', 'round': 2}
+        session.save()
+        page = self.client.get('/survey/')
+        self.assertContains(page, 'name="3-1"')
+        self.assertContains(page, 'class="is-now">서비스 평가')
+        self.assertEqual(self.client.post('/survey/', {'3-1': '그렇다'}).status_code, 400)  # 3-2 and 3-3 are required; 3-4 is not.
+        self.client.post('/survey/', {'3-1': '그렇다', '3-2': '매우 그렇다', '3-3': '보통이다', '3-4': '토론이 길었다'})
+        data = SurveyResponse.objects.get().data
+        self.assertEqual((data['stage'], data['ui']), ('thanks', {'3-1': '그렇다', '3-2': '매우 그렇다', '3-3': '보통이다', '3-4': '토론이 길었다'}))
+        with patch.dict(os.environ, {'SURVEY_EXPORT_TOKEN': 'secret'}):
+            rows = list(csv.reader(self.client.get('/survey/export/', {'token': 'secret'}).content.decode('utf-8-sig').splitlines()))
+        self.assertEqual(rows[0][-4:], ['3-1', '3-2', '3-3', '3-4'])
+        self.assertEqual(rows[1][-4:], ['그렇다', '매우 그렇다', '보통이다', '토론이 길었다'])
 
     def test_the_rating_page_waits_for_a_comparison_answer_still_being_made(self):
         from . import views

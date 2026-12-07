@@ -1837,3 +1837,36 @@ msgstr "Clauses the moderator noted during the debate. A debated note also shows
 
 msgid "AI가 정리한 내용이고, 쪽 번호는 파일의 쪽 순서라 문서에 인쇄된 번호와 다를 수 있어요. 법률·세무 자문이 아니니 공식 기관에서 확인하세요."
 msgstr "This was put together by AI. Page numbers follow the file's page order and may differ from the numbers printed in the document. It is not legal or tax advice, so please confirm with the official agency."
+
+msgid "PolicyLens는 내가 정책을 살펴보는 데 필요한 것을 해 주었다."
+msgstr "PolicyLens did what I needed to look into the policy."
+
+msgid "PolicyLens는 사용하기 쉬웠다."
+msgstr "PolicyLens was easy to use."
+
+msgid "여러 역할이 서로 다른 입장에서 토론하는 화면은 정책 내용을 이해하는 데 도움이 되었다."
+msgstr "The screen where several roles debate from different positions helped me understand the policy."
+
+msgid "PolicyLens를 쓰면서 불편했던 점이나 바라는 점이 있다면 자유롭게 적어 주세요."
+msgstr "If anything about PolicyLens got in your way, or there is something you wish it did, please tell us."
+
+msgid "사용자 연구 · 서비스 평가"
+msgstr "User study · Rating the service"
+
+msgid "PolicyLens 사용 경험에 대한 질문"
+msgstr "Questions about using PolicyLens"
+
+msgid "두 정책에서 써 본 PolicyLens 화면을 떠올리며 응답해 주세요."
+msgstr "Please answer with the PolicyLens screens you used for both policies in mind."
+
+msgid "서비스 평가"
+msgstr "Rating the service"
+
+msgid "사후 설문 제출하고 서비스 평가로"
+msgstr "Submit and rate the service"
+
+msgid "마지막으로 PolicyLens 사용 경험에 대한 짧은 질문"
+msgstr "Finally, a few short questions about using PolicyLens"
+
+msgid "사용자는 검토 과정을 모릅니다. 사회자, 토론, 발언 같은 말을 빼고 문서와 사용자에게 생기는 일로 다시 쓰세요."
+msgstr "The user does not know how the review was made. Leave out words such as moderator and debate, and write in terms of the document and what happens to the user."

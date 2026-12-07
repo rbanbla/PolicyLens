@@ -8,6 +8,9 @@
 {% elif state.stage == 'common' %}<span class="kicker">{% trans '사용자 연구 · 사전 설문' %}</span>
 <h1>{% trans '청년정책 경험에 대한 질문' %}</h1>
 <p class="lead">{% trans '평소 경험과 본인의 생각을 바탕으로 응답해 주세요.' %}</p>
+{% elif state.stage == 'ui' %}<span class="kicker">{% trans '사용자 연구 · 서비스 평가' %}</span>
+<h1>{% trans 'PolicyLens 사용 경험에 대한 질문' %}</h1>
+<p class="lead">{% trans '두 정책에서 써 본 PolicyLens 화면을 떠올리며 응답해 주세요.' %}</p>
 {% elif state.stage == 'thanks' or state.stage == 'done' %}<span class="kicker">{% trans '설문 완료' %}</span>
 <h1>{% trans '설문에 응답해 주셔서 감사합니다' %}</h1>
 <p class="lead">{% trans '두 정책에 대한 설문을 모두 마쳤습니다.' %}</p>
@@ -53,6 +56,7 @@
 {% for key in state.order %}{% with number=forloop.counter0 %}
 <li class="{% if number < state.round %}is-done{% elif number == state.round and state.stage != 'common' %}is-now{% endif %}">{% blocktrans with n=forloop.counter %}정책 {{ n }}{% endblocktrans %}{% if number < state.round %} · {% trans '완료' %}{% elif number == state.round and state.stage != 'common' %} · {% if state.stage == 'pre' %}{% trans '정책 확인' %}{% elif state.stage == 'experience' %}{% trans '체험' %}{% else %}{% trans '사후 설문' %}{% endif %}{% endif %}</li>
 {% endwith %}{% endfor %}
+<li class="{% if state.stage == 'ui' %}is-now{% endif %}">{% trans '서비스 평가' %}</li>
 </ol>{% endif %}
 
 {% if side and not result %}<section class="panel" role="status">
@@ -95,7 +99,7 @@
 {% endif %}
 {% if q.error %}<p class="error">{% if q.kind == 'many' %}{% blocktrans with max=q.max %}최대 {{ max }}개까지, 함께 고를 수 없는 항목은 따로 선택해 주세요. ‘기타’를 골랐다면 내용을 적어 주세요.{% endblocktrans %}{% elif q.other %}{% trans '응답을 선택해 주세요. ‘기타’를 골랐다면 내용을 적어 주세요.' %}{% else %}{% trans '응답을 선택해 주세요.' %}{% endif %}</p>{% endif %}
 </fieldset>{% endfor %}
-<div class="survey-actions"><button class="primary">{% if state.stage == 'common' %}{% trans '사전 설문 제출하고 정책 확인' %}{% elif state.stage == 'pre' %}{% trans '응답하고 체험 시작' %}{% elif state.stage == 'post_a' %}{% trans '평가 제출하고 결과 B 보기' %}{% elif state.stage == 'post_b' %}{% trans '평가 제출하고 최종 선택' %}{% elif state.round|add:1 == state.order|length %}{% trans '사후 설문 제출하고 마치기' %}{% else %}{% trans '사후 설문 제출하고 다음 정책으로' %}{% endif %} <span>→</span></button></div>
+<div class="survey-actions"><button class="primary">{% if state.stage == 'common' %}{% trans '사전 설문 제출하고 정책 확인' %}{% elif state.stage == 'pre' %}{% trans '응답하고 체험 시작' %}{% elif state.stage == 'post_a' %}{% trans '평가 제출하고 결과 B 보기' %}{% elif state.stage == 'post_b' %}{% trans '평가 제출하고 최종 선택' %}{% elif state.stage == 'ui' %}{% trans '사후 설문 제출하고 마치기' %}{% elif state.round|add:1 == state.order|length %}{% trans '사후 설문 제출하고 서비스 평가로' %}{% else %}{% trans '사후 설문 제출하고 다음 정책으로' %}{% endif %} <span>→</span></button></div>
 </form>
 
 {% elif state.stage == 'experience' %}
@@ -126,6 +130,7 @@
 <li>{% trans '정책을 확인하고, 그 정책을 얼마나 알고 있었는지 응답' %}</li>
 <li>{% trans 'PolicyLens 서비스로 정책 문서를 살펴보고 두 가지 결과 비교' %}</li>
 <li>{% trans '두 결과가 얼마나 도움이 되었는지 사후 설문' %}</li>
+<li>{% trans '마지막으로 PolicyLens 사용 경험에 대한 짧은 질문' %}</li>
 </ol>
 <p class="hint">{% trans '정답이 있는 시험이 아니에요. 평소 경험과 생각대로 편하게 응답해 주세요.' %}</p>
 </section>
