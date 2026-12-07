@@ -6,6 +6,7 @@ from .tools.documents import check_quote, clean
 
 HANZI = re.compile(r'[\u3400-\u9fff\uf900-\ufaff]')
 PERSON = re.compile(r'[가-힣]{2,4} 씨')  # "서준수 씨": a person's name, which the user must never see.
+PROCESS = re.compile(r'사회자|토론|발언|moderator|debate', re.I)  # The review's own steps, which mean nothing to the reader of the final result.
 
 
 def validate_shape(value, schema):
@@ -62,6 +63,10 @@ def check_text(pages, result):
 
 def validate_report(pages, result, stage, targets):
     check_text(pages, result)
+    if stage == 'final':
+        text = ' '.join([result['summary']] + [value for item in result['items'] for value in item.values() if isinstance(value, str)])
+        if {word.lower() for word in PROCESS.findall(text)} - {word.lower() for word in PROCESS.findall(' '.join(pages))}:
+            raise ValueError(_('사용자는 검토 과정을 모릅니다. 사회자, 토론, 발언 같은 말을 빼고 문서와 사용자에게 생기는 일로 다시 쓰세요.'))
     items = result['items']
     if not items:
         raise ValueError(_('이 단계에는 항목이 하나 이상 필요합니다.'))
@@ -73,7 +78,7 @@ def validate_report(pages, result, stage, targets):
         check_quote(pages, item['citation'])
         references = item.get('target_ids', [])
         validate_ids(references, targets, _('현재 단계에서 참조할 수 없는 발언 ID가 있습니다.'))
-        if targets and not references:
+        if targets and not references and stage != 'final':  # The final step also lists clauses nobody debated, such as eligibility and selection.
             raise ValueError(_('검토한 이전 발언 ID를 연결하세요.'))
 
 

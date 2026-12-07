@@ -686,6 +686,13 @@ class ReviewFlowTests(TestCase):
         validate_report(['담당자 홍길동 씨에게 제출한다.'], {'summary': 's', 'items': [{**ISSUE, 'reason': '홍길동 씨에게 내야 합니다.', 'citation': {'page': 1, 'quote': '담당자 홍길동 씨에게 제출한다.'}}]}, 'issues', [])
         self.assertEqual(run.analysis, ANALYSIS)
 
+    def test_final_result_never_names_the_review_steps(self):
+        item = {**ITEMS['final'], 'citation': {'page': 1, 'quote': '공고일 기준으로 판단한다.'}, 'target_ids': []}
+        with self.assertRaisesMessage(ValueError, '검토 과정'):
+            validate_report(['공고일 기준으로 판단한다.'], {'summary': 's', 'items': [{**item, 'uncertainty': '사회자가 닫은 쟁점이에요.'}]}, 'final', [])
+        validate_report(['공고일 기준으로 판단한다.'], {'summary': 's', 'items': [item]}, 'final', [])
+        validate_report(['공청회에서 토론한다.'], {'summary': 's', 'items': [{**item, 'reason': '공청회 토론에 나가야 해요.', 'citation': {'page': 1, 'quote': '공청회에서 토론한다.'}}]}, 'final', [])
+
     def test_load_personas_stores_a_sample(self):
         row = {'uuid': 'p1', 'persona': '요약', 'professional_persona': '직업', 'family_persona': '가족', 'sex': '남자', 'age': 30,
                'marital_status': '미혼', 'family_type': '1인 가구', 'housing_type': '아파트', 'education_level': '대학교',
