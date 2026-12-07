@@ -82,6 +82,9 @@ def validate_report(pages, result, stage, targets):
             raise ValueError(_('검토한 이전 발언 ID를 연결하세요.'))
 
 
+MIN_STATEMENTS = 3
+
+
 def validate_moderator(pages, output, count, last, low=(), spoken=(), statements=None):
     check_text(pages, {'summary': output['summary'], 'items': [{'question': output['question']}]})
     if output['close']:
@@ -89,6 +92,9 @@ def validate_moderator(pages, output, count, last, low=(), spoken=(), statements
         silent = sorted(set(range(count)) - set(low) - set(spoken))
         if silent:
             raise ValueError(_('아직 발언하지 않은 관련 역할(%(roles)s)이 있어 쟁점을 닫을 수 없습니다.') % {'roles': ', '.join(map(str, silent))})
+        # Opening and one answer leave the opener no reply to how the clause is applied; it gets one more turn first.
+        if statements is not None and len(statements) < MIN_STATEMENTS:
+            raise ValueError(_('쟁점마다 발언이 %(n)s개는 있어야 닫을 수 있습니다. 첫 발언자가 앞선 답에 다시 답하게 하세요.') % {'n': MIN_STATEMENTS})
         return
     speaker = output['speaker']
     if not 0 <= speaker < count or speaker == last:

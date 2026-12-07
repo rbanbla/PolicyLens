@@ -256,6 +256,12 @@ class PlanTests(SimpleTestCase):
             validate_moderator([TEXT], closing, 3, 0, low=[2], spoken=[0])
         validate_moderator([TEXT], closing, 3, 0, low=[2], spoken=[0, 1])  # Role 2 never has to speak.
 
+    def test_an_issue_closes_only_after_the_opener_answers_once_more(self):
+        closing = {'summary': 's', 'close': True, 'speaker': -1, 'question': 'q', 'shifted_by': 'none'}
+        with self.assertRaisesRegex(ValueError, '발언이 3개'):
+            validate_moderator([TEXT], closing, 2, 1, spoken=[0, 1], statements={'s2-i1': 0, 's3-i1': 1})
+        validate_moderator([TEXT], closing, 2, 0, spoken=[0, 1], statements={'s2-i1': 0, 's3-i1': 1, 's4-i1': 0})
+
     def test_issue_relevance_marks_are_checked(self):
         from .agents.validation import validate_relevance
         validate_relevance([{'low_relevance': []}, {'low_relevance': [2]}], 3)
@@ -369,12 +375,12 @@ class ReviewFlowTests(TestCase):
     def test_the_moderator_decides_when_an_issue_ends(self):
         run = self.create_run(TWO_ROLES)
         self.client.post(f'/reviews/{run.pk}/select/', {'role': '0'})
-        reply = lambda payload, key: response(moderation(data_of(payload), statements=2)) if stage_of(payload) == 'moderator' else two_issues(payload, key)
+        reply = lambda payload, key: response(moderation(data_of(payload), statements=3)) if stage_of(payload) == 'moderator' else two_issues(payload, key)
         self.run_to_end(run, reply)
         run.refresh_from_db()
         self.assertEqual([(step['stage'], step['role']) for step in run.steps if step['stage'] in ('debate', 'issue_close')],
-                         [('debate', 0), ('debate', 1), ('issue_close', None)] * 2)
-        closing = run.steps[3]
+                         [('debate', 0), ('debate', 1), ('debate', 0), ('issue_close', None)] * 2)
+        closing = run.steps[4]
         self.assertEqual((closing['moderator']['closed'], closing['result']['summary']), ('s1-i1', '새 의견이 없어요'))
         self.assertContains(self.client.get(f'/reviews/{run.pk}/?page=review'), '새 의견이 없어요')
 
