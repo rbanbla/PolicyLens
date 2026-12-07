@@ -1616,6 +1616,13 @@ class ReviewFlowTests(TestCase):
         self.add_source('other', pages=['신진연구자 지원 안내'], title='한국연구재단 공고문 안내')
         self.assertEqual([e['source_id'] for e in related(upload, ['신진연구자'], None, 1)], ['other'])
 
+    def test_related_skips_the_uploaded_notice_when_its_title_has_brackets(self):
+        # The PDF writes 2026년「희망두배 청년통장」신규 … while the stored title has no brackets; it is still the reviewed notice.
+        upload = ['- 1 -\n서울특별시 공고 제2026-1601호\n2026년「희망두배 청년통장」신규 참여자 모집 공고\n중도해지 안내']
+        self.add_source('same', pages=['다른 추출본. 중도해지 안내'], title='2026년 희망두배 청년통장 신규 참여자 모집 공고')
+        self.add_source('older', pages=['2025년 중도해지 안내'], title='2025년 희망두배 청년통장 신규 참여자 모집 공고')
+        self.assertEqual([e['source_id'] for e in related(upload, ['중도해지'], None, 1)], ['older'])
+
     def test_related_keeps_programmes_the_first_page_lists(self):
         # A notice's first page names programmes it cannot be combined with; only its opening says what the document is.
         upload = ['희망두배 청년통장 모집 공고\n\n' + '저축 지원 안내. ' * 20 + '중복 참여 불가: 청년일자리도약장려금 지원사업']

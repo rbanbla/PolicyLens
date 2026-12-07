@@ -53,7 +53,9 @@ def related(upload, terms, as_of, start, issue=''):
 def own_document(source, own, first):
     # The reviewed document never comes back as its own evidence, nor the same news uploaded as a PDF, whose headline opens it.
     # Only the opening counts: a notice's first page also names the programmes it may not be combined with (희망두배 lists 청년일자리도약장려금).
-    return clean(''.join(source.pages)) == own or (len(source.title) >= 10 and compact(source.title) in first[:HEAD])
+    # Titles are compared without brackets and marks: the PDF writes 「희망두배 청년통장」 where the stored title has none.
+    bare = lambda text: re.sub(r'[^0-9a-z가-힣]', '', text.lower())
+    return clean(''.join(source.pages)) == own or (len(source.title) >= 10 and bare(source.title) in bare(first[:HEAD]))
 
 
 def programme(text):
