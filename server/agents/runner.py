@@ -298,9 +298,12 @@ def baseline(run):
     # The comparison arm: same model and document, the question a user would type, answered in one call into the same caution fields.
     # No roles, debate, sources, quote checks or repair: only the shape is checked, so both sides of the comparison show the same fields.
     # It is asked for as many items as PolicyLens gave, so the two sides are compared item for item, not by length.
+    # What the user told about themself goes in too, so both sides answer the same person.
     role, count = run.analysis['roles'][run.selected_role]['name'], len(run.steps[-1]['result']['items'])
+    persona = run.personas[run.selected_role] if run.selected_role < len(run.personas) else None
+    me = persona.get('user_answers') if persona else None
     payload = {'model': run.model, 'store': False, 'instructions': run.prompts['baseline_en' if run.language == 'en' else 'baseline'].replace('{role}', role).replace('{count}', str(count)),
-               'input': json.dumps({'pages': numbered_pages(run.pages)}, ensure_ascii=False), 'max_output_tokens': 6000,
+               'input': json.dumps({'pages': numbered_pages(run.pages), **({'me': me} if me else {})}, ensure_ascii=False), 'max_output_tokens': 6000,
                'text': {'format': {'type': 'json_schema', 'name': 'baseline', 'strict': True, 'schema': BASELINE_ITEMS}}}
     text = output_text(call_model(run, 'baseline', payload, ready_key(run))).strip()
     output = json.loads(text) if text else {'items': []}

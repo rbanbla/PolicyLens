@@ -193,7 +193,15 @@ def select(request, pk):
     role = request.POST.get('role')
     if role not in map(str, range(role_count(run))):
         return review_page(request, run, _('자신의 입장을 선택해 주세요.'), status=400)
-    ReviewRun.objects.filter(pk=run.pk, selected_role=None).update(selected_role=int(role))
+    personas, index = run.personas, int(role)
+    # The user's optional answers to the analysis step's questions for this role join its persona; a demo replays saved results, so it takes none.
+    questions = [] if run.demo else run.analysis['roles'][index].get('questions', [])
+    answers = [{'question': question, 'answer': request.POST.get(f'answer-{index}-{number}', '').strip()[:500]} for number, question in enumerate(questions)]
+    answers = [answer for answer in answers if answer['answer']]
+    if answers and index < len(personas) and personas[index]:
+        personas = [*personas]
+        personas[index] = {**personas[index], 'user_answers': answers}
+    ReviewRun.objects.filter(pk=run.pk, selected_role=None).update(selected_role=index, personas=personas)
     return redirect(reverse('review', args=[pk]) + '?start=1')
 
 def step_response(request, run, status=200, message=''):
