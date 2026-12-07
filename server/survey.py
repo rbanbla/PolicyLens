@@ -159,6 +159,8 @@ def survey(request):
         request.session['language'] = request.GET['lang']
         return redirect('survey')
     state = request.session.get('survey')
+    if state and (state.get('stage') not in ('intro', 'thanks', 'done', *SURVEY_STAGES) or not set(state.get('order', [])) <= {doc['key'] for doc in SURVEY_DOCS}):
+        state = None  # A session begun under an earlier survey (other documents or pages) starts over instead of failing.
     if request.method == 'POST' and request.POST.get('action') == 'reset':
         request.session.pop('survey', None)
         return redirect('survey')

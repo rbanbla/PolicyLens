@@ -2510,6 +2510,16 @@ class SurveyFlowTests(TestCase):
     run_to_end = ReviewFlowTests.run_to_end
     completed_run = ReviewFlowTests.completed_run
 
+    def test_a_session_from_the_earlier_survey_starts_over(self):
+        self.client.get('/survey/')
+        session = self.client.session
+        session['survey'] = {'participant': 'P-OLD', 'order': ['stipend', 'rent'], 'round': 0, 'stage': 'pre', 'rounds': [{'policy': 'stipend'}, {'policy': 'rent'}]}
+        session.save()
+        response = self.client.get('/survey/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.session['survey']['stage'], 'intro')
+        self.assertNotEqual(self.client.session['survey']['participant'], 'P-OLD')
+
     def test_a_survey_run_starts_from_the_saved_analysis_runs_ahead_and_rates_a_then_b_then_the_choice(self):
         from . import views
         from .models import SurveyResponse
