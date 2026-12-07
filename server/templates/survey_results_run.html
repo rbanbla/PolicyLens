@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+{% block hero %}<section class="hero"><div class="hero-text">
+<span class="kicker">연구자용 · 실행 {{ run.pk }}</span>
+<h1>{{ run.title }}</h1>
+<p class="lead">고른 역할: {{ role|default:"-" }} · 시작 {{ created }}(한국 시간) · 참가자가 본 결과 A·B예요. 각 결과 위 꼬리표가 어느 방식인지 알려 줘요.</p>
+<p class="lead"><a class="text-link" href="javascript:history.back()">← 설문 결과로</a></p>
+</div></section>{% endblock %}
+{% block content %}
+{% if results %}<div class="compare-grid" style="--rows:{{ rows }}">{% for result in results %}{% include 'compare_side.html' with rated=True %}{% endfor %}</div>
+{% else %}<section class="panel"><p>이 실행에는 아직 결과 A·B가 없어요. 참가자가 검토를 끝까지 마치지 않았거나 비교 답변을 만드는 중이에요.</p></section>{% endif %}
+{% endblock %}

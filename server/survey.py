@@ -256,11 +256,16 @@ def save(state):
     SurveyResponse.objects.update_or_create(participant=state['participant'], defaults={'order': state['order'], 'stage': state['stage'], 'data': state})
 
 
-def export(request):
-    # The researchers' CSV of every response, one row per participant; without SURVEY_EXPORT_TOKEN set the page does not exist.
+def researcher(request):
+    # The researchers' pages exist only with SURVEY_EXPORT_TOKEN set and given.
     token = setting('SURVEY_EXPORT_TOKEN')
     if not token or not secrets.compare_digest(request.GET.get('token', ''), token):
         raise Http404
+
+
+def export(request):
+    # The researchers' CSV of every response, one row per participant; with since, only the responses started from then.
+    researcher(request)
     if request.GET.get('phones') == '1':  # The prize list on its own, so the answers file never carries phone numbers.
         response = HttpResponse(content_type='text/csv; charset=utf-8')
         response['Content-Disposition'] = 'attachment; filename="survey_phones.csv"'
@@ -283,7 +288,10 @@ def export(request):
     response.write('﻿')  # Excel reads the Korean text as UTF-8 only with this mark.
     writer = csv.writer(response)
     writer.writerow(head)
-    for saved in SurveyResponse.objects.order_by('created_at'):
+    responses = SurveyResponse.objects.order_by('created_at')
+    if parse_datetime(request.GET.get('since', '')):
+        responses = responses.filter(created_at__gte=parse_datetime(request.GET['since']))
+    for saved in responses:
         data = saved.data
         row = {'participant': saved.participant, 'stage': saved.stage, 'created_at': saved.created_at.isoformat(), 'updated_at': saved.updated_at.isoformat(),
                'language': data.get('language', 'ko'), 'consented_at': data.get('consented_at', ''), 'phone_given': data.get('phone_given', ''),
@@ -326,11 +334,27 @@ def counts(values):
     return sorted(((value, values.count(value)) for value in set(values)), key=lambda item: -item[1])
 
 
+def spread(question, answers):
+    # Every option with how many picked it, in the question's order; a 1-3 answer is a list, and '기타' answers count as 기타.
+    picked = [value.split(':')[0] for answer in answers for value in (answer if isinstance(answer, list) else [answer]) if value]
+    return [(option, picked.count(option)) for option in question['options']]
+
+
+def result_run(request, pk):
+    # One participant's run: result A and result B as they saw them, with which one was PolicyLens.
+    researcher(request)
+    run = ReviewRun.objects.filter(pk=pk).first()
+    if not run:
+        raise Http404
+    sides = compare_results(run) if is_complete(run) else []
+    return render(request, 'survey_results_run.html', {'run': run, 'results': sides, 'rows': max([len(side['items']) for side in sides] + [0]) + 1,
+                                                       'role': run.analysis['roles'][run.selected_role]['name'] if run.selected_role is not None else '',
+                                                       'created': timezone.localtime(run.created_at, KST).strftime('%Y-%m-%d %H:%M')})
+
+
 def results(request):
     # The researchers' summary of the responses, behind the same token as the CSV; by default only responses started after RESULTS_SINCE.
-    token = setting('SURVEY_EXPORT_TOKEN')
-    if not token or not secrets.compare_digest(request.GET.get('token', ''), token):
-        raise Http404
+    researcher(request)
     since = parse_datetime(request.GET.get('since') or RESULTS_SINCE)
     responses = SurveyResponse.objects.order_by('created_at')
     if since and request.GET.get('all') != '1':
@@ -338,9 +362,14 @@ def results(request):
     keep_failed = request.GET.get('attention') == '0'
     pairs = {(q['id'], key): [] for q in LIKERT for key in ('all', *[doc['key'] for doc in SURVEY_DOCS])}
     choices, reasons, comments, failed, rated = {}, [], [], 0, 0
-    rows = []
+    rows, common, known = [], [], {}
     for saved in responses:
         data = saved.data
+        if data.get('common'):
+            common.append(data['common'])
+        for record in data.get('rounds', []):
+            if record.get('pre', {}).get('1-5'):
+                known.setdefault(record['policy'], []).append(record['pre']['1-5'])
         rows.append({'participant': saved.participant, 'stage': saved.stage, 'created_at': timezone.localtime(saved.created_at, KST).strftime('%m-%d %H:%M'),
                      'order': ' → '.join(data.get('order', [])), 'runs': [record.get('run') for record in data.get('rounds', []) if record.get('run')]})
         for record in data.get('rounds', []):
@@ -377,6 +406,10 @@ def results(request):
         'ui': [{'id': q['id'], 'text': q['text'], 'mean': mean([AGREE.index(answer[q['id']]) + 1 for answer in ui if answer.get(q['id']) in AGREE]),
                 'counts': [(option, sum(answer.get(q['id']) == option for answer in ui)) for option in AGREE]} for q in UI if q['kind'] == 'one'],
         'ui_comments': [answer['3-4'] for answer in ui if answer.get('3-4')], 'ui_n': len(ui), 'rows': rows,
+        'common_n': len(common), 'languages': counts([data.get('language', 'ko') for data in responses.values_list('data', flat=True)]),
+        'pre': [{'id': q['id'], 'text': q['text'], 'counts': spread(q, [answer.get(q['id']) for answer in common])} for q in PRE_COMMON]
+               + [{'id': '1-5', 'text': f"{PRE_POLICY['text']} ({SHORT_NAMES[key]})", 'counts': spread(PRE_POLICY, values)} for key, values in sorted(known.items())],
+        'export_since': request.GET.get('since') or RESULTS_SINCE if request.GET.get('all') != '1' else '',
     }
     return render(request, 'survey_results.html', context)
 

@@ -2671,13 +2671,20 @@ class RoleQuestionBoxTests(TestCase):
 
 
 class SurveyResultsTests(TestCase):
+    setUp = ReviewFlowTests.setUp
+    create_run = ReviewFlowTests.create_run
+    run_to_end = ReviewFlowTests.run_to_end
+    completed_run = ReviewFlowTests.completed_run
+
     def response(self, participant, label, scores, choice, attention='3번', created=None):
         from .models import SurveyResponse
         post = {q: {label: mine, 'B' if label == 'A' else 'A': other} for q, (mine, other) in scores.items()}
         record = {'policy': 'rent', 'run': 7, 'policylens_label': label, 'attention': {'answer': 3, 'position': 0},
                   'post': {**post, '2-3': attention, '2-6': choice, '2-7': '설명이 읽기 편했다', '2-8': '서류가 궁금해요'}}
+        record['pre'] = {'1-5': '이름만 들어봤다'}
+        common = {'1-1': '거의 모른다', '1-2': '0회', '1-3': ['문서가 길어 읽는 데 부담이 되었다', '기타: 시간이 없었다'], '1-4': '신청한 적이 없다'}
         saved = SurveyResponse.objects.create(participant=participant, order=['rent', 'savings'], stage='thanks',
-                                              data={'order': ['rent', 'savings'], 'rounds': [record], 'ui': {'3-1': '그렇다', '3-2': '매우 그렇다', '3-3': '보통이다'}})
+                                              data={'order': ['rent', 'savings'], 'common': common, 'rounds': [record], 'ui': {'3-1': '그렇다', '3-2': '매우 그렇다', '3-3': '보통이다'}})
         if created:
             SurveyResponse.objects.filter(pk=saved.pk).update(created_at=created)
 
@@ -2699,3 +2706,22 @@ class SurveyResultsTests(TestCase):
             self.assertNotContains(page, 'P-OLD')
             everything = self.client.get('/survey/results/', {'token': 'secret', 'all': '1', 'attention': '0'})
             self.assertEqual((everything.context['total'], everything.context['ratings'][0]['groups'][0]['n']), (4, 4))
+            pre = {q['id']: dict(q['counts']) for q in page.context['pre']}
+            self.assertEqual((pre['1-1']['거의 모른다'], pre['1-3']['기타'], pre['1-3']['문서가 길어 읽는 데 부담이 되었다']), (3, 3, 3))
+            self.assertEqual(pre['1-5']['이름만 들어봤다'], 3)
+            csv_link = re.search(r'href="(/survey/export/[^"]+)"', page.content.decode()).group(1).replace('&amp;', '&')
+            rows = list(csv.reader(self.client.get(csv_link).content.decode('utf-8-sig').splitlines()))
+            self.assertEqual(sorted(row[0] for row in rows[1:]), ['P-1', 'P-2', 'P-3'])  # The CSV link keeps the page's period.
+            self.assertEqual(len(list(csv.reader(self.client.get('/survey/export/', {'token': 'secret'}).content.decode('utf-8-sig').splitlines()))), 5)
+
+    def test_a_participants_run_shows_both_results_with_their_method(self):
+        run = self.completed_run()
+        run.baseline, run.evaluation = '단일 프롬프트가 쓴 답변', {'pipeline': 'B'}
+        run.save()
+        self.assertEqual(self.client.get(f'/survey/results/run/{run.pk}/').status_code, 404)
+        with patch.dict(os.environ, {'SURVEY_EXPORT_TOKEN': 'secret'}):
+            page = self.client.get(f'/survey/results/run/{run.pk}/', {'token': 'secret'})
+            self.assertEqual([(side['label'], side['source']) for side in page.context['results']], [('A', '단일 프롬프트'), ('B', 'PolicyLens')])
+            self.assertContains(page, '단일 프롬프트가 쓴 답변')
+            self.assertContains(page, run.steps[-1]['result']['items'][0]['issue'])
+            self.assertEqual(self.client.get('/survey/results/run/999999/', {'token': 'secret'}).status_code, 404)
