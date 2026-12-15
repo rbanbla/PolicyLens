@@ -206,3 +206,20 @@ document.querySelectorAll('[data-start]').forEach(start => start.addEventListene
     if (card) pager.scrollTo({left: card.offsetLeft - pager.children[0].offsetLeft, behavior: smooth});
   });
 })();
+
+(() => {
+  // A tip opens under its chip but is moved sideways to stay on screen, its arrow still pointing at the chip.
+  const place = tip => requestAnimationFrame(() => {
+    const box = tip.querySelector('.tip-text');
+    if (!box || !box.offsetWidth) return;
+    const chip = tip.getBoundingClientRect(), margin = 12;
+    const left = Math.max(margin, Math.min(chip.left, innerWidth - margin - box.offsetWidth));
+    box.style.left = `${left - chip.left}px`;
+    box.style.setProperty('--arrow', `${Math.max(12, Math.min(box.offsetWidth - 24, chip.left - left + 14))}px`);
+  });
+  for (const type of ['mouseover', 'focusin', 'click']) document.addEventListener(type, event => {
+    const tip = event.target instanceof Element && event.target.closest('.tip');
+    if (tip) place(tip);
+  });
+})();
+

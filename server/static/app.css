@@ -795,7 +795,7 @@ small,.subtle {
   content:'';
   position:absolute;
   top:-6px;
-  left:18px;
+  left:var(--arrow,18px);
   width:10px;
   height:10px;
   background:inherit;
@@ -2643,15 +2643,7 @@ blockquote small {
     font-size:14.5px
   }
   .tip-text {
-    max-width:70vw
-  }
-  .tip+.tip .tip-text {
-    left:auto;
-    right:0
-  }
-  .tip+.tip .tip-text::before {
-    left:auto;
-    right:18px
+    max-width:calc(100vw - 24px)
   }
   .clause-quote {
     padding:16px 18px

@@ -32,7 +32,7 @@
   const addQueued = [];  // Notes the user picked to debate, sent the same way.
   let shownNotes = null;  // The notes HTML last drawn from a status reply.
   const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-  const messageGap = 200;
+  const messageGap = 3000;  // Every chat message, the moderator's too, comes 3 s after the one before, time to read it.
 
   function nearBottom() {
     return scroll && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 130;
@@ -42,22 +42,25 @@
   }
   function showTyping(state) {
     if (phase !== 'review') showReading();  // The issue and final steps have no chat to watch; the wait screen covers them.
+    typingAs(state.next_name, state.next_avatar, state.next_is_self);
+  }
+  function typingAs(speaker, picture, isSelf) {
     const follow = nearBottom();
     if (welcome) welcome.hidden = true;
     typing.hidden = false;
-    typing.classList.toggle('is-self', state.next_is_self);
+    typing.classList.toggle('is-self', isSelf);
     const name = typing.querySelector('[data-typing-name]');
     if (name) {
-      name.textContent = state.next_name;
+      name.textContent = speaker;
       const avatar = typing.querySelector('[data-typing-avatar]');
-      if (state.next_avatar) {
+      if (picture) {
         const image = document.createElement('img');
-        image.src = state.next_avatar;
+        image.src = picture;
         image.alt = '';
         avatar.replaceChildren(image);
-      } else avatar.textContent = state.next_name.slice(0, 1);
+      } else avatar.textContent = speaker.slice(0, 1);
     }
-    label.textContent = text.typing.replace('{name}', state.next_name);
+    label.textContent = text.typing.replace('{name}', speaker);
     scrollToLatest(follow);
   }
   async function display(state, animate) {
@@ -68,7 +71,12 @@
     let shown = false;
     for (const message of template.content.querySelectorAll('[data-phase]')) {
       if (message.dataset.phase !== phase || document.getElementById(message.id)) continue;
-      if (shown && animate && !reducedMotion) await delay(messageGap);
+      if (shown && animate && !reducedMotion && message.classList.contains('chat-message')) {
+        // A step can hold two messages (the moderator's question, then the answer): the second waits too, under its own typing dots.
+        typingAs(message.querySelector('.speaker')?.firstChild?.textContent.trim() || '', message.querySelector('.avatar img')?.src, message.classList.contains('is-self'));
+        await delay(messageGap);
+        typing.hidden = true;
+      }
       shown = true;
       const follow = nearBottom();
       if (animate) message.classList.add('message-enter');

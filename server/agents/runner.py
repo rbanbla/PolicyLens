@@ -18,7 +18,7 @@ from ..models import IssueNote, ReviewRun, Source
 
 MAX_TOOL_ROUNDS = 3
 REPLAY_DELAY = 0.5  # Seconds a played-back run waits before a page change (its start, or a step shown behind a wait screen), so it does not look instant.
-CHAT_DELAY = 1.65  # Seconds before each saved debate message; with the page's own 0.35 s pause, about 2 s apart, time to read each.
+CHAT_DELAY = 2.65  # Seconds before a saved debate step; with the page's own 0.35 s pause its first message comes 3 s after the last (review.js spaces the rest).
 # 2026-11-30 trial: low cut a statement from 5.7s to 3.7s and statements still answered each other; the moderator lost track below the default.
 REASONING = {'debate': 'low'}
 
