@@ -1,4 +1,5 @@
-{% load i18n %}{% for item in issues.items %}<article class="issue-card" id="{{ item.id }}">
+{% load i18n %}{% if issues.items|length > 1 %}<nav class="issue-tabs pager-tabs" aria-label="{% trans '쟁점 목록' %}">{% for item in issues.items %}<a href="#{{ item.id }}"{% if forloop.first %} aria-current="true"{% endif %}><span class="card-number" data-priority="{{ item.priority }}">{{ forloop.counter|stringformat:'02d' }}</span>{% trans item.priority as priority %}<span class="tag" data-priority="{{ item.priority }}">{{ priority }}</span></a>{% endfor %}</nav>{% endif %}
+<div class="issue-grid pager">{% for item in issues.items %}<article class="issue-card" id="{{ item.id }}" data-seg="{% if item.positions %}stances{% else %}contested{% endif %}">
 <div class="card-head">
 <span class="card-number" data-priority="{{ item.priority }}">{{ forloop.counter|stringformat:'02d' }}</span>
 <div class="card-title">
@@ -7,18 +8,19 @@
 <p class="card-reason">{{ item.reason }}</p>
 </div>
 </div>
-{% if item.positions %}<ul class="issue-positions seats">{% for position in item.positions %}<li class="seat role-{{ position.role }}{% if position.is_self %} is-mine{% endif %}{% if position.is_low %} is-low{% endif %}">
+<div class="seg" role="tablist">{% if item.positions %}<button type="button" role="tab" data-seg-to="stances" aria-selected="true">{% trans '역할별 입장' %}</button>{% endif %}<button type="button" role="tab" data-seg-to="contested" aria-selected="{% if item.positions %}false{% else %}true{% endif %}">{% trans '입장 차이' %}</button><button type="button" role="tab" data-seg-to="basis" aria-selected="false">{% trans '근거 조항' %}</button></div>
+{% if item.positions %}<ul class="issue-positions seats" data-panel="stances">{% for position in item.positions %}<li class="seat role-{{ position.role }}{% if position.is_self %} is-mine{% endif %}{% if position.is_low %} is-low{% endif %}">
 <p class="who"><span class="ava"><img src="{{ position.avatar }}" alt=""></span><strong>{{ position.name }}</strong>{% if position.is_self %}<span class="self-tag">{% trans '내 입장' %}</span>{% endif %}{% if position.is_low %}<span class="low-tag">{% trans '관련 낮음' %}</span>{% endif %}</p>
 <p class="say">{{ position.stance }}</p>
 </li>{% endfor %}</ul>{% endif %}
-<div class="issue-direction">
+<div class="issue-direction" data-panel="contested">
 {% if item.positions %}<span class="duel" aria-hidden="true">{% for position in item.positions %}{% if not position.is_low %}<span class="duelist"><span class="ava"><img src="{{ position.avatar }}" alt=""></span></span>{% endif %}{% endfor %}</span>{% endif %}
 <div>
 <span>{% trans '입장 차이' %}</span>
 <p>{{ item.contested }}</p>
 </div>
 </div>
-<details class="source">
+<details class="source" data-panel="basis">
 <summary>{% trans '근거 보기' %}</summary>
 <blockquote>{{ item.citation.quote }}<small>{% blocktranslate with page=item.citation.page %}{{ page }}쪽{% endblocktranslate %}</small>
 </blockquote>
@@ -27,6 +29,6 @@
 </article>{% empty %}<div class="empty-issues">
 <p>{% trans '아직 정리된 쟁점이 없어요' %}</p>
 <small>{% trans '역할마다 해석이 갈리는 조항을 찾으면 여기에 정리해요' %}</small>
-</div>{% endfor %}
+</div>{% endfor %}</div>
 {% if issues.excluded %}<details class="source excluded">
 <summary>{% trans '쟁점에서 제외한 내용' %} <small>{{ issues.excluded|length }}</small></summary>{% for note in issues.excluded %}<p>{{ note }}</p>{% endfor %}</details>{% endif %}

@@ -876,7 +876,11 @@ class ReviewFlowTests(TestCase):
         self.run_steps(run, 1)
         page = self.client.get(f'/reviews/{run.pk}/?page=discussion')
         self.assertNotContains(page, 'class="chat-room"')
-        self.assertContains(page, '<article class="issue-card" id="s1-i1">')
+        self.assertContains(page, '<article class="issue-card" id="s1-i1" data-seg="stances">')
+        # On phones each card shows one part at a time behind tabs, and the cards go sideways with the issue tabs above.
+        self.assertContains(page, '<button type="button" role="tab" data-seg-to="basis" aria-selected="false">근거 조항</button>')
+        self.assertContains(page, '<ul class="issue-positions seats" data-panel="stances">')
+        self.assertContains(page, '<div class="issue-grid pager">')
         for index, name in enumerate(['임차인', '임대인', '지자체']):
             self.assertContains(page, f'<strong>{name}</strong>')
             self.assertContains(page, f'역할 {index}의 한 줄 입장')

@@ -81,12 +81,12 @@
 </div>
 <div class="skip-bar" id="skip-bar">{% include 'skip_bar.html' %}</div>
 </section>
-{% else %}{% if final.items %}<nav class="clause-index" aria-label="{% trans '주의 조항 목록' %}">{% for item in final.items %}<a href="#{{ item.id }}">
+{% else %}{% if final.items %}<nav class="clause-index pager-tabs" aria-label="{% trans '주의 조항 목록' %}">{% for item in final.items %}<a href="#{{ item.id }}"{% if forloop.first %} aria-current="true"{% endif %}>
 <span class="card-number" data-priority="{{ item.priority }}">{{ forloop.counter|stringformat:'02d' }}</span>
-<span><span class="chips">{% trans item.priority as priority %}<span class="tag" data-priority="{{ item.priority }}">{% blocktranslate with label=priority %}주의 {{ label }}{% endblocktranslate %}</span><span class="tag">{% trans item.signal %}</span></span>
+<span><span class="chips">{% trans item.priority as priority %}<span class="tag" data-priority="{{ item.priority }}">{% blocktranslate with label=priority %}주의 {{ label }}{% endblocktranslate %}</span><span class="tag tab-priority" data-priority="{{ item.priority }}">{{ priority }}</span><span class="tag">{% trans item.signal %}</span></span>
 <strong>{{ item.issue }}</strong></span>
 </a>{% endfor %}</nav>{% endif %}
-<div id="review-steps" class="proposal-list">{% include 'review_steps.html' %}</div>
+<div id="review-steps" class="proposal-list pager">{% include 'review_steps.html' %}</div>
 <div id="typing-message" class="final-wait" hidden>
 <span class="typing-dots">
 <i>

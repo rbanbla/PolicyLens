@@ -1845,3 +1845,18 @@ msgstr "Finally, a few short questions about using PolicyLens"
 
 msgid "사용자는 검토 과정을 모릅니다. 사회자, 토론, 발언 같은 말을 빼고 문서와 사용자에게 생기는 일로 다시 쓰세요."
 msgstr "The user does not know how the review was made. Leave out words such as moderator and debate, and write in terms of the document and what happens to the user."
+
+msgid "내 영향·할 일"
+msgstr "My impact"
+
+msgid "근거 조항"
+msgstr "The clause"
+
+msgid "두 해석"
+msgstr "Two readings"
+
+msgid "역할별 입장"
+msgstr "Positions"
+
+msgid "쟁점 목록"
+msgstr "Issue list"

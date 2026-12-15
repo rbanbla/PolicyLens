@@ -154,9 +154,55 @@ document.querySelectorAll('[data-start]').forEach(start => start.addEventListene
     entry.target.classList.add('is-in');
     observer.unobserve(entry.target);
   }));
-  for (const card of document.querySelectorAll('.role-grid>.role-card,.seats>.seat,.readings>.read,.issue-card,.proposal-card,.clause-index>*')) {
+  for (const card of document.querySelectorAll('.role-grid>.role-card,.seats>.seat,.readings>.read,.issue-card,.proposal-card')) {
     card.style.setProperty('--i', [...card.parentElement.children].indexOf(card) % 4);  // Stagger within a group, at most four steps.
     card.classList.add('reveal');
     observer.observe(card);
   }
+})();
+
+(() => {
+  // Tabs inside a card (.seg) show one part of it at a time; app.css hides the other parts on phones.
+  document.addEventListener('click', event => {
+    const tab = event.target.closest('[data-seg-to]');
+    if (!tab) return;
+    const card = tab.closest('[data-seg]');
+    card.dataset.seg = tab.dataset.segTo;
+    for (const other of tab.parentElement.children) other.setAttribute('aria-selected', String(other === tab));
+    for (const details of card.querySelectorAll(`[data-panel="${tab.dataset.segTo}"]`)) if (details.tagName === 'DETAILS') details.open = true;
+  });
+})();
+
+(() => {
+  // Phones: a .pager shows one card at a time sideways; the .pager-tabs before it follow the swipe and pick a card.
+  const phone = matchMedia('(max-width: 640px)');
+  const smooth = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  const tabsOf = pager => pager.previousElementSibling?.classList.contains('pager-tabs') ? pager.previousElementSibling : null;
+  const shown = pager => {
+    const cards = pager.children;
+    return cards.length > 1 ? Math.round(pager.scrollLeft / (cards[1].offsetLeft - cards[0].offsetLeft)) : 0;
+  };
+  const toTop = pager => {
+    // After moving to another card, bring its top back under the tabs if the page had been scrolled past it.
+    const tabs = tabsOf(pager), top = pager.getBoundingClientRect().top - (tabs ? tabs.offsetHeight : 0);
+    if (top < 0) window.scrollBy({top, behavior: smooth});
+  };
+  const settle = new WeakMap();
+  document.addEventListener('scroll', event => {
+    const pager = event.target;
+    if (!(pager instanceof Element) || !pager.classList.contains('pager')) return;
+    const index = shown(pager);
+    tabsOf(pager)?.querySelectorAll('a').forEach((tab, i) => tab.toggleAttribute('aria-current', i === index));
+    clearTimeout(settle.get(pager));
+    settle.set(pager, setTimeout(() => toTop(pager), 160));
+  }, true);
+  document.addEventListener('click', event => {
+    const tab = event.target.closest('.pager-tabs a');
+    if (!tab || !phone.matches) return;
+    const tabs = tab.closest('.pager-tabs'), pager = tabs.nextElementSibling;
+    if (!pager?.classList.contains('pager')) return;
+    event.preventDefault();
+    const card = pager.children[[...tabs.querySelectorAll('a')].indexOf(tab)];
+    if (card) pager.scrollTo({left: card.offsetLeft - pager.children[0].offsetLeft, behavior: smooth});
+  });
 })();
