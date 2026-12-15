@@ -10,8 +10,7 @@
 {% if item.positions %}<ul class="issue-positions seats">{% for position in item.positions %}<li class="seat role-{{ position.role }}{% if position.is_self %} is-mine{% endif %}{% if position.is_low %} is-low{% endif %}">
 <p class="who"><span class="ava"><img src="{{ position.avatar }}" alt=""></span><strong>{{ position.name }}</strong>{% if position.is_self %}<span class="self-tag">{% trans '내 입장' %}</span>{% endif %}{% if position.is_low %}<span class="low-tag">{% trans '관련 낮음' %}</span>{% endif %}</p>
 <p class="say">{{ position.stance }}</p>
-</li>{% endfor %}</ul>
-<div class="deckbar" aria-hidden="true"><i></i><span>{% trans '옆으로 넘겨 역할 보기' %}</span></div>{% endif %}
+</li>{% endfor %}</ul>{% endif %}
 <div class="issue-direction">
 {% if item.positions %}<span class="duel" aria-hidden="true">{% for position in item.positions %}{% if not position.is_low %}<span class="duelist"><span class="ava"><img src="{{ position.avatar }}" alt=""></span></span>{% endif %}{% endfor %}</span>{% endif %}
 <div>

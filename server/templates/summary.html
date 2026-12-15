@@ -4,7 +4,7 @@
 <div class="chips criteria">{% trans '역할을 고른 기준' as label %}{% include 'tip.html' with kind='criteria' key='roles' value=label %}</div>
 </div>
 <form method="post" action="{% url 'select' run.pk %}">{% csrf_token %}
-<div class="role-grid deck">{% for role in cast %}<label class="role-card role-{{ forloop.counter0 }}">
+<div class="role-grid">{% for role in cast %}<label class="role-card role-{{ forloop.counter0 }}">
 <input type="radio" name="role" value="{{ forloop.counter0 }}" {% if run.selected_role == forloop.counter0 %}checked{% endif %} {% if selected %}disabled{% else %}required{% endif %}>
 <span class="role-tile">
 <svg class="tile-city" viewBox="0 0 360 70" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="30" width="40" height="40"></rect><rect x="44" y="10" width="30" height="60"></rect><rect x="78" y="38" width="50" height="32"></rect><rect x="232" y="22" width="44" height="48"></rect><rect x="280" y="4" width="34" height="66"></rect><rect x="318" y="34" width="42" height="36"></rect></svg>
@@ -18,7 +18,6 @@
 {% if role.burdens %}<span class="role-row"><b>{% trans '부담' %}</b><span>{{ role.burdens }}</span></span>{% endif %}
 </span>
 </label>{% endfor %}</div>
-<div class="deckbar" aria-hidden="true"><i></i><span>{% trans '옆으로 넘겨 역할 보기' %}</span></div>
 {% if not selected and not run.demo %}<details class="text-input me-input{% for role in cast %}{% if role.questions %} me-has-{{ forloop.counter0 }}{% endif %}{% endfor %}">
 <summary>{% trans '검토에 중요한 내 사정 적기 (선택)' %} <span>＋</span>
 </summary>

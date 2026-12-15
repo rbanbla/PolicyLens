@@ -145,3 +145,18 @@ document.querySelectorAll('[data-start]').forEach(start => start.addEventListene
     setTimeout(() => window.location.assign(link.href), reducedMotion ? 0 : 260);
   });
 })();
+
+(() => {
+  // Phones only: cards rise in as they scroll into view (app.css .reveal). With reduced motion nothing is hidden.
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !matchMedia('(max-width: 640px)').matches || !('IntersectionObserver' in window)) return;
+  const observer = new IntersectionObserver(entries => entries.forEach(entry => {
+    if (!entry.isIntersecting) return;
+    entry.target.classList.add('is-in');
+    observer.unobserve(entry.target);
+  }));
+  for (const card of document.querySelectorAll('.role-grid>.role-card,.seats>.seat,.readings>.read,.issue-card,.proposal-card,.clause-index>*')) {
+    card.style.setProperty('--i', [...card.parentElement.children].indexOf(card) % 4);  // Stagger within a group, at most four steps.
+    card.classList.add('reveal');
+    observer.observe(card);
+  }
+})();

@@ -42,7 +42,7 @@ msgstr "Closing the debate"
 
 #: server/agents/progress.py:8 server/templates/home.html:14
 msgid "주의 조항 정리"
-msgstr "Compiling clauses to watch"
+msgstr "Clauses to watch"
 
 #: server/agents/progress.py:159
 #, python-format
@@ -367,14 +367,6 @@ msgstr "PolicyLens · Policy from your point of view"
 #: server/templates/compare.html:5
 msgid "어느 결과가 더 도움이 되나요?"
 msgstr "Which result is more helpful?"
-
-#: server/templates/compare.html:6
-msgid ""
-"같은 문서와 같은 입장으로 만든 두 결과예요. 평가를 저장하면 어느 쪽이 어떤 방"
-"식인지 알려드려요."
-msgstr ""
-"These are two results made from the same document and the same position. "
-"Save your rating and we will tell you which side used which method."
 
 #: server/templates/compare.html:14
 #, python-format
@@ -887,15 +879,6 @@ msgstr "View issue debate"
 msgid "주의 조항 보기"
 msgstr "View clauses to watch"
 
-#: server/templates/review.html:127
-msgid ""
-"AI가 정리한 내용이고, 쪽 번호는 파일의 쪽 순서라 문서에 인쇄된 번호와 다를 "
-"수 있어요. 법률·세무 자문이 아니니 공식 기관에서 확인하세요."
-msgstr ""
-"The AI compiled this. Page numbers follow the order of pages in the file, so "
-"they may differ from the numbers printed in the document. This is not legal "
-"or tax advice, so check with an official agency."
-
 #: server/templates/review.html:128
 msgid "다른 문서로 확인해보기"
 msgstr "Try another document"
@@ -1267,14 +1250,6 @@ msgstr "The single prompt picked fewer than %(count)s clauses to watch. Try agai
 #: server/templates/review.html:124
 msgid "토론 중 새로 나온 쟁점"
 msgstr "Issues that came up in the debate"
-
-#: server/templates/review.html:125
-msgid ""
-"사회자가 토론에서 메모한 조항이에요. 토론한 메모는 그 발언을 근거로 삼은 주"
-"의 조항을 함께 보여줘요."
-msgstr ""
-"Clauses the moderator noted during the debate. For notes that were debated, "
-"the clauses to watch that drew on those statements are shown too."
 
 #: server/templates/review.html:136
 msgid "반영한 주의 조항"

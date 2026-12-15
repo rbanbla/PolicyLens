@@ -30,7 +30,7 @@
 <blockquote>{{ item.citation.quote }}</blockquote>
 </div>
 {% if item.phrase %}<p class="disputed-phrase"><span>{% trans '갈리는 표현' %}</span> <strong>“{{ item.phrase }}”</strong></p>{% endif %}
-{% if item.my_reading %}<div class="readings deck">
+{% if item.my_reading %}<div class="readings">
 <div class="read is-mine">
 <p class="who">{% if item.my_avatar %}<span class="ava"><img src="{{ item.my_avatar }}" alt=""></span>{% endif %}{% trans '내 해석' %}</p>
 <p>{{ item.my_reading }}</p>
@@ -39,8 +39,7 @@
 <p class="who">{% if item.other_avatar %}<span class="ava"><img src="{{ item.other_avatar }}" alt=""></span>{% endif %}{% blocktranslate with name=item.other_role %}{{ name }}의 해석{% endblocktranslate %}</p>
 <p>{{ item.other_reading }}</p>
 </div>
-</div>
-<div class="deckbar" aria-hidden="true"><i></i><span>{% trans '옆으로 넘겨 비교' %}</span></div>{% endif %}
+</div>{% endif %}
 <div class="impact">
 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9.5 17h-19z"></path><path d="M12 10v4M12 17.5v.5"></path></svg>
 <div><span>{% trans '내게 미치는 영향' %}</span><p>{{ item.impact }}</p></div>

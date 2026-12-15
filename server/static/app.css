@@ -39,7 +39,16 @@ body {
   color:var(--navy);
   background:var(--ground);
   font:17px/1.65 var(--sans);
-  min-height:100vh
+  min-height:100vh;
+  /* Korean lines break between words, never inside one (반영하/지만); a word too long for its line still breaks. */
+  word-break:keep-all;
+  overflow-wrap:break-word
+}
+p,li,blockquote,dd {
+  text-wrap:pretty
+}
+h1,h2,h3 {
+  text-wrap:balance
 }
 a {
   color:inherit;
@@ -289,6 +298,13 @@ small,.subtle {
 .wire.is-done {
   border-top-style:solid;
   border-color:var(--mint)
+}
+@media(min-width:641px) {
+  html[lang=en] .wire {
+    /* The English step names are longer; shorter wires keep the language switch on the same line. */
+    width:16px;
+    margin:0 6px
+  }
 }
 .lang-switch {
   position:relative;
@@ -1807,12 +1823,6 @@ form:has([name="role"][value="0"]:checked) .me-input.me-has-0,form:has([name="ro
 .version-details summary small {
   margin-left:6px
 }
-.deckbar {
-  display:none
-}
-.issue-card,.proposal-card,form {
-  timeline-scope:--deck
-}
 .avatar {
   width:36px;
   height:36px;
@@ -2528,37 +2538,6 @@ blockquote small {
     transform:none
   }
 }
-@keyframes deck {
-  /* Driven by the card's place in the row: the centred card in front, its neighbours tilted behind it. */
-  0% {
-    transform:translateX(-16%) scale(.86) rotate(3deg);
-    z-index:1
-  }
-  50% {
-    transform:none;
-    z-index:5
-  }
-  100% {
-    transform:translateX(16%) scale(.86) rotate(-3deg);
-    z-index:1
-  }
-}
-@keyframes bar {
-  from {
-    transform:scaleX(.34)
-  }
-  to {
-    transform:scaleX(1)
-  }
-}
-@keyframes peek {
-  0%,100% {
-    transform:none
-  }
-  45% {
-    transform:translateX(-36px)
-  }
-}
 @media(max-width:850px) {
   .hero h1 {
     font-size:42px
@@ -2575,7 +2554,7 @@ blockquote small {
 }
 @media(max-width:640px) {
   body {
-    font-size:16px
+    font-size:15px
   }
   .circuit {
     display:none
@@ -2597,6 +2576,14 @@ blockquote small {
     width:12px;
     margin:0 4px
   }
+  .flow-steps {
+    /* One step per line: a wrapped row would start with a dangling connector. */
+    flex-direction:column;
+    align-items:flex-start
+  }
+  .flow-steps li+li::before {
+    display:none
+  }
   .hero {
     padding:36px 20px 44px
   }
@@ -2607,32 +2594,16 @@ blockquote small {
     padding-bottom:140px
   }
   .hero h1,.hero-summary h1 {
-    font-size:32px
+    font-size:28px
   }
   .hero .lead {
-    font-size:17px
+    font-size:15.5px
   }
   .workspace {
     padding:28px 20px 56px
   }
   .panel,.upload-card {
     padding:22px
-  }
-  .latest-grid {
-    display:flex;
-    overflow-x:auto;
-    scroll-snap-type:x mandatory;
-    scrollbar-width:none;
-    margin:0 -22px;
-    padding:4px 22px 8px;
-    scroll-padding-inline:22px
-  }
-  .latest-grid::-webkit-scrollbar {
-    display:none
-  }
-  .latest-grid>.policy-card {
-    flex:0 0 72%;
-    scroll-snap-align:start
   }
   .dropzone {
     min-height:190px
@@ -2662,10 +2633,10 @@ blockquote small {
     border-radius:22px
   }
   .issue-card h3,.proposal-card h2 {
-    font-size:21px
+    font-size:18px
   }
   .card-reason,.issue-card>p,.proposal-reason {
-    font-size:16px
+    font-size:14.5px
   }
   .tip-text {
     max-width:70vw
@@ -2704,91 +2675,10 @@ blockquote small {
     padding:18px 20px
   }
   .impact p {
-    font-size:16.5px
+    font-size:15px
   }
   .box p,.read>p:last-child {
-    font-size:16px
-  }
-  /* Role cards, seats and readings turn into a deck that slides sideways. */
-  .deck,.seats {
-    display:flex;
-    gap:0;
-    overflow-x:auto;
-    scroll-snap-type:x mandatory;
-    scrollbar-width:none;
-    padding:8px 10% 26px;  /* Room below for the cards' shadow, which the scroller would otherwise cut. */
-    scroll-timeline:--deck x;
-    animation:peek 1.4s ease-in-out 1s 1 both
-  }
-  .deck::-webkit-scrollbar,.seats::-webkit-scrollbar {
-    display:none
-  }
-  .role-grid {
-    margin:0 -20px
-  }
-  .seats {
-    margin:0 -20px
-  }
-  .readings {
-    margin:12px -20px 0
-  }
-  .deck>*,.seats>* {
-    position:relative;
-    flex:0 0 80%;
-    margin-right:-5%;
-    scroll-snap-align:center;
-    animation:deck linear both;
-    animation-timeline:view(inline)
-  }
-  .deck>:last-child,.seats>:last-child {
-    margin-right:0
-  }
-  .seats>.seat {
-    padding:16px;
-    border:1px solid #e5eaf0;
-    border-radius:22px;
-    background:#fff;
-    box-shadow:0 8px 16px rgba(14,26,43,.1)
-  }
-  .seats>.seat.is-low {
-    opacity:1
-  }
-  .seats>.seat.is-low>* {
-    opacity:.6
-  }
-  .read,.deck>.role-card,.deck>.role-card:has(input:checked) {
-    box-shadow:0 8px 16px rgba(14,26,43,.1)
-  }
-  .role-tile {
-    height:150px
-  }
-  .role-body {
-    padding:18px 20px 22px
-  }
-  .deckbar {
-    display:flex;
-    align-items:center;
-    gap:12px;
-    margin-top:6px;
-    font-size:13px;
-    color:var(--label)
-  }
-  .deckbar i {
-    position:relative;
-    flex:1;
-    height:4px;
-    overflow:hidden;
-    border-radius:2px;
-    background:#e2e8f0
-  }
-  .deckbar i::after {
-    content:'';
-    position:absolute;
-    inset:0;
-    background:var(--signal);
-    transform-origin:left;
-    animation:bar linear both;
-    animation-timeline:--deck
+    font-size:14px
   }
   .issue-direction {
     padding:16px
@@ -2804,6 +2694,246 @@ blockquote small {
   }
   .final-wait {
     padding:40px 20px
+  }
+  /* Phones: smaller pictures and cards, each card whole on screen, one under another. */
+  .topbar {
+    row-gap:10px
+  }
+  .brand {
+    font-size:18px
+  }
+  .brand-icon {
+    width:30px;
+    height:30px;
+    font-size:19px
+  }
+  .lang-switch {
+    order:1;
+    font-size:13px
+  }
+  .lang-switch a {
+    padding:5px 11px
+  }
+  .journey {
+    order:2;
+    flex-basis:100%
+  }
+  .hero-home {
+    gap:20px
+  }
+  .cast-art {
+    flex:0 0 auto;
+    width:min(280px,100%);
+    margin:0 auto
+  }
+  .paper {
+    gap:5px;
+    padding:10px 8px;
+    border-radius:10px
+  }
+  .paper i {
+    height:4px
+  }
+  .latest-grid {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:8px
+  }
+  .policy-card {
+    gap:8px;
+    padding:12px;
+    border-radius:14px
+  }
+  .policy-card strong {
+    display:-webkit-box;
+    -webkit-line-clamp:3;
+    -webkit-box-orient:vertical;
+    overflow:hidden;
+    font-size:14px
+  }
+  .policy-meta {
+    gap:4px
+  }
+  .policy-meta small,.policy-category {
+    font-size:12px
+  }
+  .role-grid,.seats,.readings {
+    grid-template-columns:minmax(0,1fr);
+    gap:12px
+  }
+  .role-card {
+    flex-direction:row;
+    border-radius:18px
+  }
+  .role-card:hover,.role-card:has(input:checked) {
+    transform:none
+  }
+  .role-tile {
+    flex:0 0 76px;
+    height:auto;
+    align-items:flex-start;
+    padding-top:16px
+  }
+  .role-tile .ava {
+    width:56px;
+    height:56px;
+    margin:0
+  }
+  .tile-city {
+    height:40px
+  }
+  .mine-badge {
+    top:80px;
+    right:auto;
+    left:50%;
+    transform:translateX(-50%);
+    padding:2px 7px;
+    font-size:11px;
+    white-space:nowrap
+  }
+  .role-body {
+    min-width:0;
+    gap:8px;
+    padding:14px 16px 16px
+  }
+  .role-title {
+    font-size:16.5px
+  }
+  .role-doc {
+    font-size:13.5px;
+    line-height:1.6
+  }
+  .role-row {
+    gap:8px;
+    font-size:13px;
+    line-height:1.6
+  }
+  .role-row b {
+    width:46px;
+    font-size:12px
+  }
+  .seat {
+    gap:8px
+  }
+  .who {
+    gap:8px;
+    font-size:13.5px
+  }
+  .who .ava,.read .who .ava {
+    width:36px;
+    height:36px
+  }
+  .say {
+    padding:12px 14px;
+    border-radius:14px;
+    font-size:13.5px;
+    line-height:1.65
+  }
+  .say::before {
+    left:12px
+  }
+  .read {
+    gap:8px;
+    padding:14px 16px;
+    border-radius:16px
+  }
+  .read>p:last-child {
+    font-size:14px;
+    line-height:1.7
+  }
+  .issue-card,.proposal-card {
+    padding:16px
+  }
+  .impact,.box {
+    padding:14px 16px
+  }
+  .proposal-card .message-references {
+    gap:6px
+  }
+  .proposal-card .message-references a {
+    padding:3px 9px;
+    border-radius:999px;
+    background:#f1f5f9
+  }
+  /* Small controls get a 44px touch area, as Apple asks, without changing how they look. */
+  .brand,.journey>a,.tip,.message-references a,summary {
+    position:relative
+  }
+  .brand::after,.journey>a::after,.lang-switch a::after,.tip::after,.message-references a::after,summary::after {
+    content:'';
+    position:absolute;
+    inset:-12px -2px
+  }
+  .journey>a::after {
+    inset:-10px -8px
+  }
+  .message-references a::after {
+    inset:-13px -6px
+  }
+  /* interface.js marks cards .reveal and adds .is-in as each scrolls into view: they rise in one after another. */
+  .reveal {
+    opacity:0;
+    transform:translateY(22px);
+    transition:opacity .5s ease,transform .65s cubic-bezier(.2,.8,.2,1);
+    transition-delay:calc(var(--i,0) * 110ms)
+  }
+  .reveal.is-in {
+    opacity:1;
+    transform:none
+  }
+  /* A position pops out of its speaker like a chat bubble, in speaking order. */
+  .seat.reveal {
+    opacity:1;
+    transform:none
+  }
+  .seat.reveal .who {
+    opacity:0;
+    transform:translateX(-14px);
+    transition:opacity .4s,transform .5s cubic-bezier(.2,.8,.2,1);
+    transition-delay:calc(var(--i) * 260ms)
+  }
+  .seat.reveal .say {
+    opacity:0;
+    transform:scale(.7);
+    transform-origin:18px 0;
+    transition:opacity .35s,transform .5s cubic-bezier(.3,1.4,.5,1);
+    transition-delay:calc(var(--i) * 260ms + 140ms)
+  }
+  .seat.reveal.is-in .who,.seat.reveal.is-in .say {
+    opacity:1;
+    transform:none
+  }
+  /* My reading comes in from the left, the other role's from the right: the clause splits. */
+  .read.reveal {
+    transform:translateX(-28px)
+  }
+  .read.reveal:not(.is-mine) {
+    transform:translateX(28px)
+  }
+  .read.reveal.is-in {
+    transform:none
+  }
+  /* Picking a role: the face hops and the badge pops. */
+  .role-card:has(input:checked) .role-tile {
+    background:#c7dbff
+  }
+  .role-card:has(input:checked) .role-tile .ava {
+    animation:pick .55s cubic-bezier(.3,1.6,.5,1)
+  }
+  .role-card:has(input:checked) .mine-badge {
+    animation:badge .4s cubic-bezier(.3,1.6,.5,1) both
+  }
+}
+@keyframes pick {
+  40% {
+    transform:scale(1.18) translateY(-4px)
+  }
+}
+@keyframes badge {
+  from {
+    transform:translateX(-50%) scale(0)
+  }
+  to {
+    transform:translateX(-50%) scale(1)
   }
 }
 @media(max-width:620px) {
@@ -2868,7 +2998,7 @@ blockquote small {
     font-size:14px
   }
   .self-tag {
-    font-size:11px
+    font-size:12px
   }
   .message-references {
     font-size:12px
