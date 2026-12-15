@@ -21,7 +21,7 @@ from .agents.runner import REPLAY_DELAY, add_note, analyze, advance, baseline, c
 from .agents.planning import ORDER, next_phase, role_count
 from .agents.progress import progress, baseline_text, compare_items, current_issue, display_steps, evidence, is_complete, issue_cards, issue_notes, new_issues, note_outcomes
 from .agents.tools.documents import read_pages
-from .integrations.policy_suggest import newest_youth_policies
+from .integrations.policy_suggest import EXCLUDED_MINISTRIES, newest_youth_policies
 from .integrations.transport import dummy_mode
 
 MODEL_ERRORS = (ValueError, KeyError, TypeError, OSError)
@@ -137,7 +137,7 @@ def home_policies(language):
     # Always five cards: the policies the server saved (server/background.py) replay at once, and while fewer than five are
     # saved (a first deploy, a build still running or failed) the newest ones from the briefing fill the rest and run live.
     saved = [{'id': p.id, 'title': (p.title_en if language == 'en' else '') or p.title, 'category': p.category, 'hue': p.hue,
-              'approved': p.approved, 'text': p.text} for p in SavedPolicy.objects.defer('data', 'data_en').order_by('rank')]
+              'approved': p.approved, 'text': p.text} for p in SavedPolicy.objects.defer('data', 'data_en').exclude(category__in=EXCLUDED_MINISTRIES).order_by('rank')]
     if len(saved) >= HOME_POLICIES:
         return saved[:HOME_POLICIES]
     known = {p['id'] for p in saved}

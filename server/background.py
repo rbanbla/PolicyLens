@@ -56,10 +56,12 @@ def cycle():
 
 def prepare_policies():
     # The home page's newest youth policies, each run in full for every role and translated once, so a visitor replays them without the model.
-    # A policy that left the newest five is deleted; a failed build is logged and tried again on the next round.
+    # A policy that left the newest five is deleted first (the home page fills its place live meanwhile); a failed build is logged
+    # and tried again on the next round.
     policies = newest_youth_policies(k=SAVED)
     if not policies:
         return  # An empty answer keeps what is saved rather than emptying the home page.
+    SavedPolicy.objects.exclude(pk__in=[policy['id'] for policy in policies]).delete()
     known = set(SavedPolicy.objects.values_list('id', flat=True))
     for rank, policy in enumerate(policies):
         if policy['id'] in known:
@@ -80,7 +82,6 @@ def prepare_policies():
         SavedPolicy.objects.create(id=policy['id'], rank=rank, title=policy['title'], title_en=english['title'] if english else '', category=policy['category'],
                                    hue=policy['hue'], approved=policy['approved'].date(), text=policy['text'], data=data, data_en=english)
         logger.info('saved policy %s', policy['id'])
-    SavedPolicy.objects.exclude(pk__in=[policy['id'] for policy in policies]).delete()
 
 
 def in_english(data, policy_id):

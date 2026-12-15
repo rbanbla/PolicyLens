@@ -2370,6 +2370,8 @@ class LatestPolicyTests(TestCase):
         fetch.assert_called_once_with(k=5)  # Cached between visits.
         self.assertLess(page.index('아직 저장 전인 정책'), page.index('청년 첫 취업지원제 신설'))  # Newest first, saved or not.
         self.assertEqual(page.count('class="policy-card"'), 2)  # The saved one is not listed twice.
+        self.save({**self.POLICIES[1], 'id': 'farm', 'category': '농림축산식품부'}, 1)  # Saved before the ministry was left out.
+        self.assertNotIn('id="latest-farm"', self.client.get('/latest/').content.decode())
         with patch('server.integrations.transport.call', return_value=response(ANALYSIS)):
             result = self.client.post('/', {'policy': '2', 'text': '무시할 본문'})
         run = ReviewRun.objects.latest('pk')
