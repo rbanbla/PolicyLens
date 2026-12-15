@@ -64,6 +64,10 @@ def prepare_policies():
     for rank, policy in enumerate(policies):
         if policy['id'] in known:
             SavedPolicy.objects.filter(pk=policy['id']).update(rank=rank)
+            for untranslated in SavedPolicy.objects.filter(pk=policy['id'], data_en__isnull=True):
+                english = in_english(untranslated.data, policy['id'])  # Its translation failed last time: try again.
+                if english:
+                    SavedPolicy.objects.filter(pk=policy['id']).update(data_en=english, title_en=english['title'])
             continue
         try:
             data = build_demo.build(policy['title'], read_pages(None, policy['text']), BUILDER, policy['id'], logger.info)
@@ -72,16 +76,22 @@ def prepare_policies():
             continue
         finally:
             ReviewRun.objects.filter(owner=BUILDER).delete()
-        english = None
-        if not transport.dummy_mode():
-            try:
-                english, _ = translate_demo.translated(data, *transport.configuration())
-            except Exception:
-                logger.exception('translating policy %s failed; English visitors get the Korean run', policy['id'])
+        english = in_english(data, policy['id'])
         SavedPolicy.objects.create(id=policy['id'], rank=rank, title=policy['title'], title_en=english['title'] if english else '', category=policy['category'],
                                    hue=policy['hue'], approved=policy['approved'].date(), text=policy['text'], data=data, data_en=english)
         logger.info('saved policy %s', policy['id'])
     SavedPolicy.objects.exclude(pk__in=[policy['id'] for policy in policies]).delete()
+
+
+def in_english(data, policy_id):
+    # The saved runs translated as manage.py translate_demo does; None in dummy mode or when it fails, and English visitors get the Korean run.
+    if transport.dummy_mode():
+        return None
+    try:
+        return translate_demo.translated(data, *transport.configuration())[0]
+    except Exception:
+        logger.exception('translating policy %s failed', policy_id)
+        return None
 
 
 def daily(startup=False):

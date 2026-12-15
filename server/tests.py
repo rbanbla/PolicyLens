@@ -2338,7 +2338,8 @@ class LatestPolicyTests(TestCase):
     def test_latest_lists_the_saved_policies_newest_first(self):
         self.save(self.POLICIES[1], 1)
         self.save(self.POLICIES[0], 0)
-        page = self.client.get('/latest/')
+        with patch('server.views.newest_youth_policies', return_value=[]):
+            page = self.client.get('/latest/')
         self.assertContains(page, 'data-latest-list')
         self.assertContains(page, '<span class="policy-meta"><span class="policy-category" style="--hue:10">국토교통부</span><small>2026.11.06</small></span>')
         self.assertContains(page, '<strong>청년 월세 지원 확대</strong>', count=2)  # On the card and on its opened text.
@@ -2348,7 +2349,23 @@ class LatestPolicyTests(TestCase):
         self.assertContains(page, '<div class="policy-text">다른 본문</div>')
         self.assertContains(page, '<button class="primary" form="latest-start" name="policy" value="2">')
         self.client.get('/?lang=en')
-        self.assertContains(self.client.get('/latest/'), '<strong>English 2</strong>', count=2)
+        with patch('server.views.newest_youth_policies', return_value=[]):
+            self.assertContains(self.client.get('/latest/'), '<strong>English 2</strong>', count=2)
+
+    def test_fewer_than_five_saved_are_filled_from_the_briefing_and_run_live(self):
+        self.save(self.POLICIES[1], 0)
+        newer = {**self.POLICIES[0], 'title': '아직 저장 전인 정책'}
+        with patch('server.views.newest_youth_policies', return_value=[newer, self.POLICIES[1]]) as fetch:
+            page = self.client.get('/latest/').content.decode()
+            self.client.get('/latest/')
+        fetch.assert_called_once_with(k=5)  # Cached between visits.
+        self.assertLess(page.index('아직 저장 전인 정책'), page.index('청년 첫 취업지원제 신설'))  # Newest first, saved or not.
+        self.assertEqual(page.count('class="policy-card"'), 2)  # The saved one is not listed twice.
+        with patch('server.integrations.transport.call', return_value=response(ANALYSIS)):
+            result = self.client.post('/', {'policy': '2', 'text': '무시할 본문'})
+        run = ReviewRun.objects.latest('pk')
+        self.assertRedirects(result, f'/reviews/{run.pk}/', fetch_redirect_response=False)
+        self.assertEqual((run.title, run.pages, run.demo), ('아직 저장 전인 정책', [TEXT], ''))
 
     def test_picked_policy_plays_back_its_saved_run(self):
         saved = self.completed_run()
@@ -2366,11 +2383,17 @@ class LatestPolicyTests(TestCase):
             self.client.post('/', {'policy': '2'})
         self.assertEqual(ReviewRun.objects.latest('pk').title, 'Youth rent support')
 
-    def test_unknown_policy_shows_an_error_and_no_saved_policy_shows_nothing(self):
-        page = self.client.post('/', {'policy': '99'})
+    def test_unknown_policy_or_failed_fetch_shows_an_error(self):
+        with patch('server.views.newest_youth_policies', return_value=self.POLICIES):
+            page = self.client.post('/', {'policy': '99'})
         self.assertContains(page, '선택한 정책을 다시 찾지 못했습니다')
         self.assertFalse(ReviewRun.objects.exists())
-        self.assertEqual(self.client.get('/latest/').content.strip(), b'')  # The picker is optional; before the first build it is left out.
+        cache.clear()
+        # The picker is optional: with nothing saved, a failed or empty fetch leaves nothing on the home page, and a failure is not cached.
+        with patch('server.views.newest_youth_policies', side_effect=OSError('down')):
+            self.assertEqual(self.client.get('/latest/').content.strip(), b'')
+        with patch('server.views.newest_youth_policies', return_value=[]):
+            self.assertEqual(self.client.get('/latest/').content.strip(), b'')
 
     def test_prepare_saves_new_policies_and_drops_the_ones_out_of_the_five(self):
         self.save(self.POLICIES[1], 0)
@@ -2382,11 +2405,12 @@ class LatestPolicyTests(TestCase):
             return built
         with patch('server.background.newest_youth_policies', return_value=self.POLICIES), patch('server.background.build_demo.build', side_effect=build) as make, \
                 patch('server.background.transport.dummy_mode', return_value=False), patch('server.background.transport.configuration', return_value=('key', 'model')), \
-                patch('server.background.translate_demo.translated', return_value=({**built, 'title': 'Youth rent'}, 2)):
+                patch('server.background.translate_demo.translated', return_value=({**built, 'title': 'Youth rent'}, 2)) as translate:
             background.prepare_policies()
-        make.assert_called_once()  # Only the new policy is run; the one already saved is kept as it is.
+        make.assert_called_once()  # Only the new policy is run; the one already saved is kept, and its missing translation is tried again.
         self.assertEqual(make.call_args.args[:2], ('청년 월세 지원 확대', [TEXT]))
-        self.assertEqual(list(SavedPolicy.objects.order_by('rank').values_list('id', 'title_en')), [('2', 'Youth rent'), ('1', 'English 1')])
+        self.assertEqual(translate.call_count, 2)
+        self.assertEqual(list(SavedPolicy.objects.order_by('rank').values_list('id', 'title_en')), [('2', 'Youth rent'), ('1', 'Youth rent')])
         self.assertEqual(SavedPolicy.objects.get(pk='2').data, built)
         self.assertFalse(ReviewRun.objects.exists())
         # A failed build is skipped and tried again next round; an empty list keeps what is saved.
@@ -2500,7 +2524,8 @@ class DemoTests(TestCase):
 
     def test_demo_hides_the_news_start_and_rejects_an_unknown_document(self):
         LatestPolicyTests.save(self, LatestPolicyTests.POLICIES[0], 0)
-        news = self.client.get('/latest/?demo=1')
+        with patch('server.views.newest_youth_policies', return_value=[]):
+            news = self.client.get('/latest/?demo=1')
         self.assertContains(news, 'data-latest-list')
         self.assertNotContains(news, 'form="latest-start"')
         self.assertContains(self.client.post('/demo/', {'sample': 'other'}), '문서를 다시 골라 주세요.')

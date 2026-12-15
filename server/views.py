@@ -5,6 +5,7 @@ import time
 from functools import lru_cache, partial
 from pathlib import Path
 from django.conf import settings
+from django.core.cache import cache
 from django.core.files import File
 from django.db import close_old_connections, transaction, OperationalError
 from django.http import JsonResponse
@@ -20,8 +21,11 @@ from .agents.runner import REPLAY_DELAY, add_note, analyze, advance, baseline, c
 from .agents.planning import ORDER, next_phase, role_count
 from .agents.progress import progress, baseline_text, compare_items, current_issue, display_steps, evidence, is_complete, issue_cards, issue_notes, new_issues, note_outcomes
 from .agents.tools.documents import read_pages
+from .integrations.policy_suggest import newest_youth_policies
+from .integrations.transport import dummy_mode
 
 MODEL_ERRORS = (ValueError, KeyError, TypeError, OSError)
+HOME_POLICIES = 5  # Cards on the home page; server/background.py saves as many.
 CONFLICT = gettext_noop('다른 요청에서 단계가 진행되었습니다. 저장된 상태에서 다시 시작하세요.')
 STEP_NUMBER = {'summary': 2, 'discussion': 3, 'review': 4, 'proposal': 5}  # Lights the header pipeline up to this page.
 # The user-study demo offers these two documents instead of an upload; a participant reviews each once.
@@ -116,12 +120,32 @@ def healthz(request):
 
 @require_GET
 def latest(request):
-    # The five newest youth policies the server ran ahead at 06:00, so picking one replays without a wait.
-    policies = SavedPolicy.objects.defer('data', 'data_en').order_by('rank')
-    if request.session.get('language') == 'en':
-        for policy in policies:
-            policy.title = policy.title_en or policy.title
-    return render(request, 'latest_policies.html', {'policies': policies, 'startable': 'demo' not in request.GET})
+    return render(request, 'latest_policies.html', {'policies': home_policies(request.session.get('language')), 'startable': 'demo' not in request.GET})
+
+
+def latest_policies():
+    # Cached so a home visit does not call the briefing API each time; the start check reads the same list.
+    key = 'latest_policies:dummy' if dummy_mode() else 'latest_policies'  # Toggling the dummy mode never serves the other list.
+    policies = cache.get(key)
+    if policies is None:
+        policies = newest_youth_policies(k=HOME_POLICIES)
+        cache.set(key, policies, 30 * 60)
+    return policies
+
+
+def home_policies(language):
+    # Always five cards: the policies the server saved (server/background.py) replay at once, and while fewer than five are
+    # saved (a first deploy, a build still running or failed) the newest ones from the briefing fill the rest and run live.
+    saved = [{'id': p.id, 'title': (p.title_en if language == 'en' else '') or p.title, 'category': p.category, 'hue': p.hue,
+              'approved': p.approved, 'text': p.text} for p in SavedPolicy.objects.defer('data', 'data_en').order_by('rank')]
+    if len(saved) >= HOME_POLICIES:
+        return saved[:HOME_POLICIES]
+    known = {p['id'] for p in saved}
+    try:
+        live = [{**p, 'approved': p['approved'].date()} for p in latest_policies() if p['id'] not in known]
+    except (ValueError, OSError):
+        live = []  # The picker is optional; the saved cards still show.
+    return sorted(saved + live, key=lambda p: p['approved'], reverse=True)[:HOME_POLICIES]
 
 
 def home(request):
@@ -132,16 +156,19 @@ def home(request):
     if request.method == 'POST':
         try:
             upload = request.FILES.get('document')
-            # A picked policy plays back the full run the server saved for it.
+            # A picked policy plays back the full run the server saved for it; one not saved yet is fetched again and runs live,
+            # so the run stores the source text, not a client copy.
             picked = request.POST.get('policy')
             template = demo_template(picked, request.session.get('language', 'ko')) if picked else None
-            if picked and not template:
+            policy = next((p for p in latest_policies() if p['id'] == picked), None) if picked and not template else None
+            if picked and not template and not policy:
                 raise ValueError(_('선택한 정책을 다시 찾지 못했습니다. 목록을 새로 불러와 주세요.'))
             if template:
                 run = start_saved(request, template['title'], template, picked)
             else:
-                pages = read_pages(upload, request.POST.get('text', ''))
-                run = new_run(request, Path(upload.name).stem.replace('_', ' ') if upload else '', pages)
+                pages = read_pages(None if policy else upload, policy['text'] if policy else request.POST.get('text', ''))
+                title = policy['title'] if policy else Path(upload.name).stem.replace('_', ' ') if upload else ''
+                run = new_run(request, title, pages)
         except (ValueError, OSError) as exc:
             error = str(exc)
         else:
