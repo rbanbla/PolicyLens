@@ -1552,18 +1552,15 @@ form:has([name="role"][value="0"]:checked) .me-input.me-has-0,form:has([name="ro
   flex-direction:column;
   gap:24px;
   padding:36px;
-  border:2px solid #94a3b8;
+  border:1px solid var(--card-line);
   border-radius:30px;
   background:#fff;
   box-shadow:0 14px 40px rgba(14,26,43,.07);
   scroll-margin-top:25px
 }
 .proposal-card[data-priority='높음'] {
-  border-color:var(--risk);
-  animation:rise .7s cubic-bezier(.2,.7,.2,1) both,glow 2.8s ease-in-out .7s infinite
-}
-.proposal-card[data-priority='낮음'] {
-  border-color:var(--card-line)
+  /* A pale line only: the red number and the "주의 높음" chip already mark the risk. */
+  border-color:var(--risk-line)
 }
 .proposal-card h2 {
   font-size:28px;
@@ -2506,14 +2503,6 @@ blockquote small {
   to {
     opacity:1;
     translate:0 0
-  }
-}
-@keyframes glow {
-  0%,100% {
-    box-shadow:0 14px 40px rgba(14,26,43,.07),0 0 0 0 rgba(194,65,12,0)
-  }
-  50% {
-    box-shadow:0 14px 40px rgba(14,26,43,.07),0 0 0 8px rgba(194,65,12,.12)
   }
 }
 @keyframes spark {
