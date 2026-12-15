@@ -2918,7 +2918,7 @@ blockquote small {
   /* Cards go sideways one at a time, with tabs held at the top: the page stays short. */
   .pager {
     display:flex;
-    gap:24px;  /* Wider than the side padding, so no sliver of the next card shows. */
+    gap:10px;
     overflow-x:auto;
     scroll-snap-type:x mandatory;
     scrollbar-width:none;
@@ -2931,10 +2931,22 @@ blockquote small {
     display:none
   }
   .pager>* {
-    flex:0 0 100%;
+    flex:0 0 calc(100% - 22px);  /* The next card's edge shows on the right, so the row reads as one to swipe. */
     min-width:0;
     scroll-snap-align:start;
-    scroll-snap-stop:always
+    scroll-snap-stop:always;
+    transform-origin:left center;
+    transition:scale .35s cubic-bezier(.2,.8,.2,1),filter .35s
+  }
+  /* Cards not in view sit a little smaller and fainter, behind the current one (interface.js marks it).
+     Faded with filter, not opacity, which the cards' entrance animations hold at 1. */
+  .pager>:not(.is-current) {
+    scale:.94;
+    filter:opacity(.55)
+  }
+  .pager:not(:has(>.is-current))>:first-child {
+    scale:1;
+    filter:none
   }
   .pager-tabs {
     position:sticky;

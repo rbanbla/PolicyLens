@@ -193,6 +193,7 @@ document.querySelectorAll('[data-start]').forEach(start => start.addEventListene
     if (!(pager instanceof Element) || !pager.classList.contains('pager')) return;
     const index = shown(pager);
     tabsOf(pager)?.querySelectorAll('a').forEach((tab, i) => tab.toggleAttribute('aria-current', i === index));
+    [...pager.children].forEach((card, i) => card.classList.toggle('is-current', i === index));
     clearTimeout(settle.get(pager));
     settle.set(pager, setTimeout(() => toTop(pager), 160));
   }, true);
