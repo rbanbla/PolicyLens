@@ -23,6 +23,21 @@ class ReviewRun(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+class SavedPolicy(models.Model):
+    """One of the home page's five newest youth policies, run in full for every role once a day (server/background.py); a visitor's run plays it back."""
+    id = models.CharField(primary_key=True, max_length=20)  # The briefing NewsItemId; a run playing it back holds it in ReviewRun.demo.
+    rank = models.IntegerField()  # 0 is the newest.
+    title = models.CharField(max_length=300)
+    title_en = models.CharField(max_length=300, blank=True)
+    category = models.CharField(max_length=100)
+    hue = models.IntegerField()
+    approved = models.DateField()
+    text = models.TextField()
+    data = models.JSONField()  # The saved runs, in the format manage.py build_demo writes.
+    data_en = models.JSONField(null=True)  # The same translated, as manage.py translate_demo does; None when that failed.
+    built_at = models.DateTimeField(auto_now_add=True)
+
+
 class IssueNote(models.Model):
     # A clause the moderator saw clash during the debate. Debated only if the user adds it, after the issues picked up front.
     run = models.ForeignKey(ReviewRun, on_delete=models.CASCADE, related_name='notes')

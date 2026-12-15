@@ -23,6 +23,32 @@ def retried(action, run):
             run.refresh_from_db()
 
 
+def build(title, pages, owner='demo-build', name='', log=print):
+    # One full run per role of the document with the real model, in the format the demo plays back; the server saves the home page's policies the same way.
+    first = create_run(owner, title, pages)
+    retried(analyze, first)
+    roles = []
+    for index, role in enumerate(first.analysis['roles']):
+        run = ReviewRun.objects.get(pk=first.pk)
+        run.pk, run.selected_role, run.calls = None, index, []
+        run._state.adding = True
+        run.save()  # A copy per role, so each role's run starts from the same analysis.
+        try:
+            while not is_complete(run):
+                retried(advance, run)
+            retried(baseline, run)
+        except (ValueError, KeyError, TypeError, OSError) as exc:
+            log(f'{name} {role["name"]}: stopped at step {len(run.steps) + 1}: {exc}')
+            roles.append(None)  # The demo calls the model live for this role.
+            continue
+        notes = [{'step': note.step, 'during': note.during, 'issue': note.issue, 'reason': note.reason,
+                  'citation': {'page': note.page, 'quote': note.quote}, 'search_terms': note.search_terms} for note in run.notes.order_by('pk')]
+        roles.append({'steps': run.steps, 'notes': notes, 'baseline': run.baseline, 'baseline_items': run.baseline_items})
+        log(f'{name} {role["name"]}: {len(run.steps)} steps, {len(notes)} notes, {len(run.calls)} calls')
+    return {'title': title, 'pages': first.pages, 'analysis': first.analysis, 'personas': first.personas, 'roles': roles,
+            'model': first.model, 'built_at': timezone.now().isoformat()}
+
+
 class Command(BaseCommand):
     help = 'Runs each demo document once per role with the real model and saves the runs the demo page plays back (data/demo/<key>.json).'
 
@@ -35,26 +61,5 @@ class Command(BaseCommand):
             folder = settings.BASE_DIR / 'data' / 'demo'
             with open(folder / doc['file'], 'rb') as file:
                 pages = read_pages(File(file, doc['file']), '')
-            first = create_run('demo-build', doc['title'], pages)
-            retried(analyze, first)
-            roles = []
-            for index, role in enumerate(first.analysis['roles']):
-                run = ReviewRun.objects.get(pk=first.pk)
-                run.pk, run.selected_role, run.calls = None, index, []
-                run._state.adding = True
-                run.save()  # A copy per role, so each role's run starts from the same analysis.
-                try:
-                    while not is_complete(run):
-                        retried(advance, run)
-                    retried(baseline, run)
-                except (ValueError, KeyError, TypeError, OSError) as exc:
-                    self.stderr.write(f'{doc["key"]} {role["name"]}: stopped at step {len(run.steps) + 1}: {exc}')
-                    roles.append(None)  # The demo calls the model live for this role.
-                    continue
-                notes = [{'step': note.step, 'during': note.during, 'issue': note.issue, 'reason': note.reason,
-                          'citation': {'page': note.page, 'quote': note.quote}, 'search_terms': note.search_terms} for note in run.notes.order_by('pk')]
-                roles.append({'steps': run.steps, 'notes': notes, 'baseline': run.baseline, 'baseline_items': run.baseline_items})
-                self.stdout.write(f'{doc["key"]} {role["name"]}: {len(run.steps)} steps, {len(notes)} notes, {len(run.calls)} calls')
-            (folder / f'{doc["key"]}.json').write_text(json.dumps(
-                {'title': doc['title'], 'pages': first.pages, 'analysis': first.analysis, 'personas': first.personas, 'roles': roles,
-                 'model': first.model, 'built_at': timezone.now().isoformat()}, ensure_ascii=False), encoding='utf-8')
+            saved = build(doc['title'], pages, name=doc['key'], log=self.stdout.write)
+            (folder / f'{doc["key"]}.json').write_text(json.dumps(saved, ensure_ascii=False), encoding='utf-8')

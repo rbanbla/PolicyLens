@@ -5,7 +5,6 @@ import time
 from functools import lru_cache, partial
 from pathlib import Path
 from django.conf import settings
-from django.core.cache import cache
 from django.core.files import File
 from django.db import close_old_connections, transaction, OperationalError
 from django.http import JsonResponse
@@ -15,14 +14,12 @@ from django.utils import translation
 from django.utils.translation import gettext as _, gettext_noop
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST, require_GET
-from .models import ReviewRun
+from .models import ReviewRun, SavedPolicy
 from .avatars import cast_for, decorate, sample_cast
 from .agents.runner import REPLAY_DELAY, add_note, analyze, advance, baseline, create_run, replay, replay_baseline, skip_issue
 from .agents.planning import ORDER, next_phase, role_count
 from .agents.progress import progress, baseline_text, compare_items, current_issue, display_steps, evidence, is_complete, issue_cards, issue_notes, new_issues, note_outcomes
 from .agents.tools.documents import read_pages
-from .integrations.policy_suggest import newest_youth_policies
-from .integrations.transport import dummy_mode
 
 MODEL_ERRORS = (ValueError, KeyError, TypeError, OSError)
 CONFLICT = gettext_noop('다른 요청에서 단계가 진행되었습니다. 저장된 상태에서 다시 시작하세요.')
@@ -34,8 +31,16 @@ DEMO_DOCS = [
 ]
 
 
-@lru_cache(maxsize=None)
 def demo_template(key, language='ko'):
+    # A home page policy the server saved (server/background.py), or a demo document's file; in English the translated copy when there is one.
+    saved = SavedPolicy.objects.filter(pk=key).values_list('data', 'data_en').first()
+    if saved:
+        return saved[1] if language == 'en' and saved[1] else saved[0]
+    return shipped_template(key, language)
+
+
+@lru_cache(maxsize=None)
+def shipped_template(key, language):
     # The full runs manage.py build_demo saved, one per role; without the file the demo calls the model live.
     # In English, the copy manage.py translate_demo made of them, when there is one.
     folder = settings.BASE_DIR / 'data' / 'demo'
@@ -95,14 +100,13 @@ def drive(pk):
         close_old_connections()
 
 
-def latest_policies():
-    # Cached so a home visit does not call the briefing API each time; the start check reads the same list.
-    key = 'latest_policies:dummy' if dummy_mode() else 'latest_policies'  # Toggling the dummy mode never serves the other list.
-    policies = cache.get(key)
-    if policies is None:
-        policies = newest_youth_policies(k=5)
-        cache.set(key, policies, 30 * 60)
-    return policies
+def start_saved(request, title, template, key):
+    # A run that plays back a saved one: its analysis now, its steps one by one as the page asks (runner.replay).
+    run = new_run(request, title, template['pages'])  # The pages the saved run cited, so its quotes match what is shown.
+    run.analysis, run.personas, run.demo = template['analysis'], template['personas'], key
+    run.save(update_fields=['analysis', 'personas', 'demo'])
+    time.sleep(REPLAY_DELAY)
+    return run
 
 
 def healthz(request):
@@ -112,10 +116,11 @@ def healthz(request):
 
 @require_GET
 def latest(request):
-    try:
-        policies = latest_policies()
-    except (ValueError, OSError):
-        policies = []  # The picker is optional; the home page goes on without it.
+    # The five newest youth policies the server ran ahead at 06:00, so picking one replays without a wait.
+    policies = SavedPolicy.objects.defer('data', 'data_en').order_by('rank')
+    if request.session.get('language') == 'en':
+        for policy in policies:
+            policy.title = policy.title_en or policy.title
     return render(request, 'latest_policies.html', {'policies': policies, 'startable': 'demo' not in request.GET})
 
 
@@ -127,18 +132,21 @@ def home(request):
     if request.method == 'POST':
         try:
             upload = request.FILES.get('document')
-            # A picked policy is fetched again on the server, so the run stores the source text, not a client copy.
+            # A picked policy plays back the full run the server saved for it.
             picked = request.POST.get('policy')
-            policy = next((p for p in latest_policies() if p['id'] == picked), None) if picked else None
-            if picked and not policy:
+            template = demo_template(picked, request.session.get('language', 'ko')) if picked else None
+            if picked and not template:
                 raise ValueError(_('선택한 정책을 다시 찾지 못했습니다. 목록을 새로 불러와 주세요.'))
-            pages = read_pages(None if policy else upload, policy['text'] if policy else request.POST.get('text', ''))
-            title = policy['title'] if policy else Path(upload.name).stem.replace('_', ' ') if upload else ''
-            run = new_run(request, title, pages)
+            if template:
+                run = start_saved(request, template['title'], template, picked)
+            else:
+                pages = read_pages(upload, request.POST.get('text', ''))
+                run = new_run(request, Path(upload.name).stem.replace('_', ' ') if upload else '', pages)
         except (ValueError, OSError) as exc:
             error = str(exc)
         else:
-            attempt(run, analyze)
+            if not run.demo:
+                attempt(run, analyze)
             return redirect('review', pk=run.pk)
     request.session.pop('demo', None)  # Leaving the demo: the header and the last page link back here again.
     return render(request, 'home.html', {'error': error, 'cast': sample_cast(), 'step_number': 1})
@@ -162,20 +170,15 @@ def demo(request):
                 raise ValueError(_('문서를 다시 골라 주세요.'))
             template = demo_template(doc['key'], request.session.get('language', 'ko'))
             if template:
-                pages = template['pages']  # The pages the saved run cited, so its quotes match what is shown.
+                run = start_saved(request, _(doc['title']), template, doc['key'])
             else:
                 with open(settings.BASE_DIR / 'data' / 'demo' / doc['file'], 'rb') as file:
-                    pages = read_pages(File(file, doc['file']), '')
-            run = new_run(request, _(doc['title']), pages)
+                    run = new_run(request, _(doc['title']), read_pages(File(file, doc['file']), ''))
         except (ValueError, OSError) as exc:
             error = str(exc)
         else:
             request.session['demo_runs'] = {**request.session.get('demo_runs', {}), doc['key']: run.pk}
-            if template:
-                run.analysis, run.personas, run.demo = template['analysis'], template['personas'], doc['key']
-                run.save(update_fields=['analysis', 'personas', 'demo'])
-                time.sleep(REPLAY_DELAY)
-            else:
+            if not run.demo:
                 attempt(run, analyze)
             return redirect('review', pk=run.pk)
     request.session['demo'] = True

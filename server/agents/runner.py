@@ -5,7 +5,7 @@ from django.conf import settings
 from django.utils import timezone
 from django.utils.translation import gettext
 from .schemas import ANALYSIS, BASELINE_ITEMS, MODERATOR, PRIORITY_ORDER, SOURCE_STAGES, report
-from .planning import MIN_BEFORE_SKIP, last_speaker, next_stage, role_count
+from .planning import MIN_BEFORE_SKIP, last_speaker, next_stage, phase_of, role_count
 from .memory.context import all_issues, assigned_claim, history, issue_of, numbered_steps, opener, pending_issue, reference_ids, spoken_roles
 from .tools.documents import align_citations, flagged_lines, numbered_pages
 from .tools import embedding
@@ -17,7 +17,8 @@ from ..integrations import transport
 from ..models import IssueNote, ReviewRun, Source
 
 MAX_TOOL_ROUNDS = 3
-REPLAY_DELAY = 0.6  # Seconds a demo run waits per saved step, so the wait screens and typing dots still show, under a second with page loads.
+REPLAY_DELAY = 0.5  # Seconds a played-back run waits before a page change (its start, or a step shown behind a wait screen), so it does not look instant.
+CHAT_DELAY = 1.65  # Seconds before each saved debate message; with the page's own 0.35 s pause, about 2 s apart, time to read each.
 # 2026-11-30 trial: low cut a statement from 5.7s to 3.7s and statements still answered each other; the moderator lost track below the default.
 REASONING = {'debate': 'low'}
 
@@ -261,9 +262,10 @@ def debate(run):
 
 def replay(run, saved):
     # A demo run plays back the steps a full run of the same document and role saved ahead (manage.py build_demo).
-    time.sleep(REPLAY_DELAY)
     number = len(run.steps) + 1
-    save_step(run, saved['steps'][number - 1])
+    step = saved['steps'][number - 1]
+    time.sleep(CHAT_DELAY if phase_of(step['stage']) == 'review' else REPLAY_DELAY)
+    save_step(run, step)
     save_notes(run, [note for note in saved['notes'] if note['step'] == number], number)
 
 def replay_baseline(run, saved):
