@@ -11,6 +11,7 @@ from server.integrations.transport import dummy_mode, setting
 
 
 #####정책브리핑 에서 정책 불러오는 코드
+EXCLUDED_MINISTRIES = {'농림축산식품부'}  # 2026-12-15: left off the home page's newest policies at the team's request.
 NEWS_URL = 'https://apis.data.go.kr/1371000/policyNewsService2/policyNewsList2'
 LOOKBACK = 10  
 
@@ -52,6 +53,8 @@ def newest_youth_policies(k=3, today=None):
             if '청년' not in title:
                 continue
             category = item.findtext('MinisterCode') or ''
+            if category in EXCLUDED_MINISTRIES:
+                continue
             found[item.findtext('NewsItemId')] = {
                 'id': item.findtext('NewsItemId'), 'title': title, 'category': category,
                 'hue': zlib.crc32(category.encode()) % 360,  # Same ministry, same color.

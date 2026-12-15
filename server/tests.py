@@ -2328,6 +2328,15 @@ class LatestPolicyTests(TestCase):
         return SavedPolicy.objects.create(id=policy['id'], rank=rank, title=policy['title'], title_en=f'English {policy["id"]}', category=policy['category'],
                                           hue=policy['hue'], approved=policy['approved'].date(), text=policy['text'], data=data or {}, data_en=data_en)
 
+    def test_excluded_ministry_is_skipped_and_the_list_still_fills(self):
+        from datetime import date
+        from .integrations.policy_suggest import newest_youth_policies
+        windows = [[news_item('1', '청년 농업인 지원', '11/08/2026 10:00:00', ministry='농림축산식품부'), news_item('2', '청년 주거', '11/07/2026 09:00:00')],
+                   [news_item('3', '청년 일자리', '11/04/2026 09:00:00')]]
+        with patch('server.integrations.policy_suggest.news_window', side_effect=windows):
+            policies = newest_youth_policies(k=2, today=date(2026, 11, 9))
+        self.assertEqual([p['id'] for p in policies], ['2', '3'])  # The ministry's news never counts toward the k found.
+
     def test_home_loads_the_latest_policies_after_the_page(self):
         with patch('server.background.newest_youth_policies') as fetch:
             page = self.client.get('/')
